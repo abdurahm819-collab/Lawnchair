@@ -51,9 +51,10 @@ class VideoWallpaperController(
         }
 
         override fun onServiceDisconnected(name: ComponentName?) {
+            // Keep the launcher-owned TextureView and its Surface. Android may
+            // reconnect this service after a process restart; onServiceConnected
+            // will reattach the still-valid Surface to the new player instance.
             engine = null
-            selectedUri = null
-            removeTextureView()
         }
     }
 
