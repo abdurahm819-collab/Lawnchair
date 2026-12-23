@@ -94,8 +94,13 @@ private fun VideoWallpaperPreference() {
         context.getSharedPreferences(VIDEO_WALLPAPER_PREFS, android.content.Context.MODE_PRIVATE)
     }
     var selectedUri by remember {
-        mutableStateOf(preferences.getString(SELECTED_VIDEO_URI, null)?.let(Uri::parse))
+        mutableStateOf(preferences.getString(SELECTED_VIDEO_URI, null)?.let { Uri.parse(it) })
     }
+    var previewView by remember { mutableStateOf<VideoView?>(null) }
+    DisposableEffect(Unit) {
+        onDispose { previewView?.stopPlayback() }
+    }
+
     val videoPicker = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenDocument(),
     ) { uri ->
@@ -118,7 +123,7 @@ private fun VideoWallpaperPreference() {
             .fillMaxWidth()
             .padding(horizontal = 16.dp, vertical = 8.dp),
         shape = RoundedCornerShape(24.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
     ) {
         Column(
             modifier = Modifier.padding(16.dp),
@@ -141,6 +146,8 @@ private fun VideoWallpaperPreference() {
                         .height(190.dp),
                     factory = { viewContext ->
                         VideoView(viewContext).apply {
+                            previewView = this
+                            tag = selectedUri.toString()
                             setVideoURI(selectedUri)
                             setOnPreparedListener { player ->
                                 player.isLooping = true
@@ -161,11 +168,6 @@ private fun VideoWallpaperPreference() {
                         }
                     },
                 )
-                DisposableEffect(selectedUri) {
-                    onDispose {
-                        // Stop the settings preview when leaving this screen.
-                    }
-                }
                 Text(
                     text = stringResource(id = R.string.video_wallpaper_selected),
                     style = MaterialTheme.typography.labelLarge,
