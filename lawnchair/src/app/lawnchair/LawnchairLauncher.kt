@@ -62,6 +62,7 @@ import app.lawnchair.theme.ThemeProvider
 import app.lawnchair.ui.popup.LawnchairShortcut
 import app.lawnchair.util.getThemedIconPacksInstalled
 import app.lawnchair.util.unsafeLazy
+import app.lawnchair.video.VideoWallpaperController
 import com.android.launcher3.AbstractFloatingView
 import com.android.launcher3.BaseActivity
 import com.android.launcher3.BubbleTextView
@@ -133,6 +134,7 @@ class LawnchairLauncher :
     }
     private lateinit var colorScheme: ColorScheme
     private var hasBackGesture = false
+    private var videoWallpaperController: VideoWallpaperController? = null
 
     val gestureController by unsafeLazy { GestureController(this) }
 
@@ -221,6 +223,7 @@ class LawnchairLauncher :
         layoutInflater.factory2 = LawnchairLayoutFactory(this)
         savedStateRegistryController.performRestore(savedInstanceState)
         super.onCreate(savedInstanceState)
+        videoWallpaperController = VideoWallpaperController(this, dragLayer)
         lifecycle.handleLifecycleEvent(Lifecycle.Event.ON_CREATE)
 
         prefs.launcherTheme.subscribeChanges(this, ::updateTheme)
@@ -429,11 +432,13 @@ class LawnchairLauncher :
 
     override fun onStart() {
         super.onStart()
+        videoWallpaperController?.onStart()
         lifecycle.handleLifecycleEvent(Lifecycle.Event.ON_START)
     }
 
     override fun onResume() {
         super.onResume()
+        videoWallpaperController?.onResume()
         lifecycle.handleLifecycleEvent(Lifecycle.Event.ON_RESUME)
         restartIfPending()
 
@@ -455,16 +460,20 @@ class LawnchairLauncher :
     }
 
     override fun onPause() {
+        videoWallpaperController?.onPause()
         super.onPause()
         lifecycle.handleLifecycleEvent(Lifecycle.Event.ON_PAUSE)
     }
 
     override fun onStop() {
+        videoWallpaperController?.onStop()
         super.onStop()
         lifecycle.handleLifecycleEvent(Lifecycle.Event.ON_STOP)
     }
 
     override fun onDestroy() {
+        videoWallpaperController?.onDestroy()
+        videoWallpaperController = null
         super.onDestroy()
         lifecycle.handleLifecycleEvent(Lifecycle.Event.ON_DESTROY)
         // Only actually closes if required, safe to call if not enabled
