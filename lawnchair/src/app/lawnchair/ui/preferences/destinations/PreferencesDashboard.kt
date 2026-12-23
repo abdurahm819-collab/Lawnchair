@@ -71,6 +71,13 @@ fun PreferencesDashboard() {
         }
 
         PreferenceCategory(
+            label = stringResource(id = R.string.experimental_features_label),
+            description = stringResource(id = R.string.special_features_description),
+            iconResource = R.drawable.ic_new_releases,
+            route = Routes.EXPERIMENTAL_FEATURES,
+        )
+
+        PreferenceCategory(
             label = stringResource(R.string.general_label),
             description = stringResource(R.string.general_description),
             iconResource = R.drawable.ic_general,
@@ -141,7 +148,6 @@ fun PreferencesDashboard() {
 fun PreferencesOverflowMenu() {
     val navController = LocalNavController.current
     val enableDebug by preferenceManager().enableDebugMenu.observeAsState()
-    val experimentalFeaturesRoute = subRoute(name = Routes.EXPERIMENTAL_FEATURES)
     if (enableDebug) {
         val resolvedRoute = subRoute(name = Routes.DEBUG_MENU)
         ClickableIcon(
@@ -163,12 +169,6 @@ fun PreferencesOverflowMenu() {
             hideMenu()
         }) {
             Text(text = stringResource(id = R.string.debug_restart_launcher))
-        }
-        DropdownMenuItem(onClick = {
-            navController.navigate(experimentalFeaturesRoute)
-            hideMenu()
-        }) {
-            Text(text = stringResource(id = R.string.experimental_features_label))
         }
         PreferenceDivider(modifier = Modifier.padding(vertical = 8.dp))
         DropdownMenuItem(onClick = {
