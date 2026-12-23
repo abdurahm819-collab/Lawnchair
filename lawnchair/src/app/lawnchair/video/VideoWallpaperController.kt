@@ -43,6 +43,11 @@ class VideoWallpaperController(
         override fun onServiceConnected(name: ComponentName?, binder: IBinder?) {
             engine = IVideoWallpaperEngine.Stub.asInterface(binder)
             refreshSelection()
+            // The launcher TextureView can survive while the bound service is
+            // stopped and recreated. In that case SurfaceTextureAvailable will
+            // not fire again, so explicitly give the new engine the live Surface.
+            reattachSurface()
+            updatePlayback()
         }
 
         override fun onServiceDisconnected(name: ComponentName?) {
@@ -156,6 +161,14 @@ class VideoWallpaperController(
             (view.parent as? ViewGroup)?.removeView(view)
         }
         textureView = null
+    }
+
+    private fun reattachSurface() {
+        val liveSurface = surface?.takeIf { it.isValid } ?: return
+        try {
+            engine?.attachSurface(liveSurface)
+        } catch (_: Exception) {
+        }
     }
 
     private fun updatePlayback() {
