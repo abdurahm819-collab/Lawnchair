@@ -45,7 +45,8 @@
     <!-- PreferencesOverflowMenu() in PreferencesDashboard -->
     <string name="app_info_drop_target_label">App Info</string>
     <string name="debug_restart_launcher">Restart Lawnchair</string>
-    <string name="experimental_features_label">Experimental Features</string>
+    <string name="experimental_features_label">Special Features</string>
+    <string name="special_features_description">Extra launcher options and experimental features</string>
 
     <!-- ExperimentalFeaturesPreferences -->
     <!-- <string name="experimental_features_label" />-->
