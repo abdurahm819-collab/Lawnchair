@@ -165,9 +165,10 @@ class VideoWallpaperController(
 
     override fun onSurfaceTextureAvailable(texture: SurfaceTexture, width: Int, height: Int) {
         surface?.release()
-        surface = Surface(texture)
+        val newSurface = Surface(texture)
+        surface = newSurface
         try {
-            engine?.attachSurface(surface)
+            engine?.attachSurface(newSurface)
         } catch (_: Exception) {
         }
         updatePlayback()
