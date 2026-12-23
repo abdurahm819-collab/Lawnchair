@@ -9,10 +9,9 @@ import android.os.IBinder
 import android.view.Surface
 import android.view.TextureView
 import android.view.View
-import android.view.ViewGroup
-import android.widget.FrameLayout
 import com.abdurahman.videowallpaperengine.IVideoWallpaperEngine
-import com.android.launcher3.dragndrop.DragLayer
+import com.android.launcher3.InsettableFrameLayout
+import com.android.launcher3.LauncherRootView
 
 /**
  * Launcher-side bridge to the optional VideoWallpaperEngine companion.
@@ -22,7 +21,7 @@ import com.android.launcher3.dragndrop.DragLayer
  */
 class VideoWallpaperController(
     private val context: Context,
-    private val dragLayer: DragLayer,
+    private val launcherRoot: LauncherRootView,
 ) : TextureView.SurfaceTextureListener {
 
     private val serviceComponent = ComponentName(
@@ -126,14 +125,17 @@ class VideoWallpaperController(
             importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
         }
         textureView = view
-        dragLayer.addView(
-            view,
-            0,
-            FrameLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.MATCH_PARENT,
-            ),
-        )
+        // LauncherRootView spans the full app window. DragLayer is inset by the
+        // status/navigation bars, so placing the video there leaves the old
+        // system wallpaper visible in those areas. Ignore root insets and keep
+        // this as the first root child, underneath DragLayer and its UI.
+        val layoutParams = InsettableFrameLayout.LayoutParams(
+            InsettableFrameLayout.LayoutParams.MATCH_PARENT,
+            InsettableFrameLayout.LayoutParams.MATCH_PARENT,
+        ).apply {
+            ignoreInsets = true
+        }
+        launcherRoot.addView(view, 0, layoutParams)
         view.invalidate()
     }
 
