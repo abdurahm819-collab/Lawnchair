@@ -1,0 +1,7 @@
+Video Wallpaper 1.0.0-alpha01
+
+This branch contains the initial Lawnchair integration for testing with the VideoWallpaperEngine companion app.
+
+Install the companion app, select a video in it, then return to Lawnchair. The launcher should render the selected video behind launcher content while resumed.
+
+This is an experimental build. The integration has not yet been device-tested, and playback, service binding, launcher lifecycle, and device-specific rendering must be verified.
