@@ -9,6 +9,7 @@ import android.os.IBinder
 import android.view.Surface
 import android.view.TextureView
 import android.view.View
+import android.view.ViewGroup
 import com.abdurahman.videowallpaperengine.IVideoWallpaperEngine
 import com.android.launcher3.InsettableFrameLayout
 import com.android.launcher3.LauncherRootView
@@ -16,8 +17,9 @@ import com.android.launcher3.LauncherRootView
 /**
  * Launcher-side bridge to the optional VideoWallpaperEngine companion.
  *
- * The TextureView is a normal child of DragLayer at index zero, so launcher
- * content remains above it and continues to own all touch handling.
+ * The TextureView is the first child of LauncherRootView, behind DragLayer.
+ * This lets the video extend beneath the system bars while launcher content
+ * remains above it and continues to own all touch handling.
  */
 class VideoWallpaperController(
     private val context: Context,
