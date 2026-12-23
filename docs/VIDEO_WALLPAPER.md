@@ -36,13 +36,20 @@ This fork currently tracks the `14-dev` branch (Launcher3 / Android 14). Keep th
 - Test on low-memory devices and with large/high-resolution videos; expose a sensible resolution/decoder fallback if needed.
 - Ensure icons, folders, widgets, gestures, drag-and-drop, and workspace page transitions remain interactive and visually above the video.
 
-## Implementation milestones
+## Current implementation
 
-1. Add the preference model and settings entry, plus a document-picker flow that stores a persisted URI.
-2. Add the background video view and lifecycle controller behind the workspace.
-3. Add error handling, playback visibility rules, and a clear/reset action.
-4. Build the debug variant and test on a physical Android device before calling the feature complete.
+- Added an AIDL client contract under `lawnchair/aidl` matching the companion service interface.
+- Added `VideoWallpaperController`, which binds explicitly to VideoWallpaperEngine, retrieves its selected URI, and attaches a launcher-owned `TextureView` Surface.
+- The TextureView is inserted at child index zero in DragLayer. Launcher icons, widgets, folders, and touch targets remain normal DragLayer children above it; the TextureView itself is not clickable.
+- Wired binding and playback enable/disable to the LawnchairLauncher start, resume, pause, stop, and destroy lifecycle.
+- Playback is requested only while the launcher is started/resumed and the video Surface is valid.
 
-## Current status
+## Remaining work
 
-Planning/architecture only. No playback code or dependency has been added yet. The rendering insertion point and build configuration still need to be verified against this branch before implementation.
+1. Add a dedicated Video Wallpaper settings entry and a convenient way to open the companion app's video picker.
+2. Add user-controlled enable/disable and clear-selection behavior.
+3. Improve service reconnection, decode-error fallback, and surface recreation handling.
+4. Verify the actual companion package/signing/install flow and URI access on device.
+5. Build the GitHub debug flavor and test on Android 15 before calling the feature complete.
+
+To select a video with the current scaffold, install VideoWallpaperEngine, open its app, and choose a video. Return to Lawnchair; its controller should discover the saved URI and attach the playback Surface when the launcher resumes. This first integration is not yet device-verified.
