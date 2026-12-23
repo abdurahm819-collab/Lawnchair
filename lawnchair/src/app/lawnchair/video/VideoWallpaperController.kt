@@ -100,7 +100,7 @@ class VideoWallpaperController(
     private fun refreshSelection() {
         val service = engine ?: return
         val uri = try {
-            service.selectedUri
+            service.getSelectedUri()
         } catch (_: Exception) {
             null
         }
