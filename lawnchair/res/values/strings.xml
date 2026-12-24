@@ -46,17 +46,17 @@
     <string name="app_info_drop_target_label">App Info</string>
     <string name="debug_restart_launcher">Restart Lawnchair</string>
     <string name="experimental_features_label">Special Features</string>
-    <string name="special_features_description">Extra launcher options and experimental features</string>
+    <string name="special_features_description">Video wallpaper settings</string>
 
     <string name="video_wallpaper_title">Video Wallpaper</string>
-    <string name="video_wallpaper_summary">Choose a video to use as your Lawnchair background.</string>
+    <string name="video_wallpaper_summary">Choose a video to use as your LawnModded background.</string>
     <string name="video_wallpaper_selected">Selected video preview</string>
     <string name="video_wallpaper_change">Change video</string>
     <string name="video_wallpaper_remove">Remove</string>
     <string name="video_wallpaper_empty_title">No video selected</string>
     <string name="video_wallpaper_empty_summary">Choose a video from your device to preview it here.</string>
     <string name="video_wallpaper_choose">Choose a video</string>
-    <string name="video_wallpaper_preview_note">The preview plays silently and loops while this settings screen is open. Home-screen playback integration is still in development.</string>
+    <string name="video_wallpaper_preview_note">The preview plays silently and loops. Home-screen playback pauses when LawnModded is not active.</string>
     <string name="other_experimental_features">Other experimental features</string>
 
     <!-- ExperimentalFeaturesPreferences -->
