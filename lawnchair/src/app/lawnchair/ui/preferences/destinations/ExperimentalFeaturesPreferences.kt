@@ -1,6 +1,9 @@
 package app.lawnchair.ui.preferences.destinations
 
+import android.app.WallpaperManager
+import android.media.MediaMetadataRetriever
 import android.net.Uri
+import android.widget.Toast
 import android.widget.VideoView
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -22,6 +25,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -32,6 +36,9 @@ import androidx.navigation.NavGraphBuilder
 import app.lawnchair.ui.preferences.components.layout.PreferenceLayout
 import app.lawnchair.ui.preferences.preferenceGraph
 import com.android.launcher3.R
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 private const val VIDEO_WALLPAPER_PREFS = "lawnmodded_video_wallpaper"
 private const val SELECTED_VIDEO_URI = "selected_video_uri"
@@ -57,6 +64,7 @@ private fun VideoWallpaperPreference() {
         mutableStateOf(preferences.getString(SELECTED_VIDEO_URI, null)?.let { Uri.parse(it) })
     }
     var previewView by remember { mutableStateOf<VideoView?>(null) }
+    val scope = rememberCoroutineScope()
     DisposableEffect(Unit) {
         onDispose { previewView?.stopPlayback() }
     }
@@ -75,6 +83,43 @@ private fun VideoWallpaperPreference() {
             }
             preferences.edit().putString(SELECTED_VIDEO_URI, uri.toString()).apply()
             selectedUri = uri
+
+            // Keep Android's Recents background visually matched to the video.
+            // The launcher still renders the moving video independently.
+            scope.launch {
+                val snapshotApplied = withContext(Dispatchers.IO) {
+                    val retriever = MediaMetadataRetriever()
+                    var frame: android.graphics.Bitmap? = null
+                    try {
+                        retriever.setDataSource(context, uri)
+                        frame = retriever.getFrameAtTime(
+                            0L,
+                            MediaMetadataRetriever.OPTION_CLOSEST_SYNC,
+                        ) ?: throw IllegalStateException("Could not extract the video's first frame")
+                        WallpaperManager.getInstance(context).setBitmap(
+                            frame,
+                            null,
+                            true,
+                            WallpaperManager.FLAG_SYSTEM,
+                        )
+                        true
+                    } catch (_: Exception) {
+                        false
+                    } finally {
+                        frame?.recycle()
+                        runCatching { retriever.release() }
+                    }
+                }
+                Toast.makeText(
+                    context,
+                    if (snapshotApplied) {
+                        "Home wallpaper snapshot updated"
+                    } else {
+                        "Video selected, but the wallpaper snapshot could not be applied"
+                    },
+                    Toast.LENGTH_LONG,
+                ).show()
+            }
         }
     }
 
