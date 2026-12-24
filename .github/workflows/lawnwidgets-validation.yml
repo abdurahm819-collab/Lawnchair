@@ -1,4 +1,4 @@
-name: LawnWidgets compile validation
+name: LawnWidgets build validation
 
 on:
   push:
@@ -19,9 +19,9 @@ permissions:
   contents: read
 
 jobs:
-  compile:
+  build:
     runs-on: ubuntu-latest
-    timeout-minutes: 35
+    timeout-minutes: 45
     steps:
       - name: Checkout source
         uses: actions/checkout@v4
@@ -42,3 +42,14 @@ jobs:
           ./gradlew
           compileLawnWithQuickstepGithubDebugKotlin
           compileLawnWithQuickstepGithubDebugJavaWithJavac
+
+      - name: Assemble LawnModded debug APK
+        run: ./gradlew assembleLawnWithQuickstepGithubDebug
+
+      - name: Upload LawnModded debug APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: lawnmodded-debug-apk
+          path: build/outputs/apk/lawnWithQuickstepGithub/debug/*.apk
+          if-no-files-found: error
+          retention-days: 7
