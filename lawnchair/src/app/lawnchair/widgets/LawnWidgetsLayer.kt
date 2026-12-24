@@ -41,6 +41,7 @@ class LawnWidgetsLayer(
     private var pendingType: LawnWidgetSpec.Type? = null
     private var pendingWidgetId: String? = null
     private var draggingWidgetId: String? = null
+    private var hostResumed = false
 
     private val workspaceScrollListener = ViewTreeObserver.OnScrollChangedListener {
         updateWidgetPositions()
@@ -133,17 +134,14 @@ class LawnWidgetsLayer(
         }
 
         if (widgetId != null) {
-            val existing = store.getAll().firstOrNull { it.id == widgetId } ?: return true
-            existing.mediaUri?.takeIf { it != uri.toString() }?.let { oldUri ->
-                runCatching {
-                    launcher.contentResolver.releasePersistableUriPermission(
-                        Uri.parse(oldUri),
-                        Intent.FLAG_GRANT_READ_URI_PERMISSION,
-                    )
-                }
+            val existing = store.getAll().firstOrNull { it.id == widgetId } ?: run {
+                releaseUriPermissionIfUnused(uri.toString())
+                return true
             }
+            val oldUri = existing.mediaUri
             val updated = existing.copy(mediaUri = uri.toString())
             store.save(updated)
+            oldUri?.takeIf { it != uri.toString() }?.let(::releaseUriPermissionIfUnused)
             val holder = tiles[widgetId]
             holder?.tag = updated
             (holder?.getChildAt(0) as? LawnWidgetView)?.updateContent(updated)
@@ -155,12 +153,7 @@ class LawnWidgetsLayer(
         val size = defaultSize(type)
         val position = findAvailablePosition(screenId, size.first, size.second)
         if (position == null) {
-            runCatching {
-                launcher.contentResolver.releasePersistableUriPermission(
-                    uri,
-                    Intent.FLAG_GRANT_READ_URI_PERMISSION,
-                )
-            }
+            releaseUriPermissionIfUnused(uri.toString())
             Toast.makeText(launcher, "No free space on this home screen.", Toast.LENGTH_SHORT).show()
             return true
         }
@@ -180,11 +173,13 @@ class LawnWidgetsLayer(
     }
 
     fun onHostResume() {
+        hostResumed = true
         if (visibility != VISIBLE) return
         updateWidgetPositions()
     }
 
     fun onHostPause() {
+        hostResumed = false
         tiles.values.forEach { holder ->
             (holder.getChildAt(0) as? LawnWidgetView)?.setPlaybackAllowed(false)
         }
@@ -574,18 +569,26 @@ class LawnWidgetsLayer(
     }
 
     private fun removeWidget(widgetId: String, holder: FrameLayout) {
-        val spec = holder.tag as? LawnWidgetSpec
-        spec?.mediaUri?.let { uri ->
+        val mediaUri = (holder.tag as? LawnWidgetSpec)?.mediaUri
+        store.remove(widgetId)
+        mediaUri?.let(::releaseUriPermissionIfUnused)
+        tiles.remove(widgetId)
+        removeView(holder)
+    }
+
+    /**
+     * Persisted URI grants are shared by URI, not owned by one widget. Keep a
+     * grant while any saved widget still references that media item.
+     */
+    private fun releaseUriPermissionIfUnused(uriString: String) {
+        if (store.getAll().none { it.mediaUri == uriString }) {
             runCatching {
                 launcher.contentResolver.releasePersistableUriPermission(
-                    Uri.parse(uri),
+                    Uri.parse(uriString),
                     Intent.FLAG_GRANT_READ_URI_PERMISSION,
                 )
             }
         }
-        store.remove(widgetId)
-        tiles.remove(widgetId)
-        removeView(holder)
     }
 
     private fun persistGeometry(original: LawnWidgetSpec, holder: FrameLayout) {
@@ -649,7 +652,7 @@ class LawnWidgetsLayer(
                 holder.x < width && holder.y < height
             holder.visibility = if (visibleOnScreen) VISIBLE else GONE
             (holder.getChildAt(0) as? LawnWidgetView)?.setPlaybackAllowed(
-                visibleOnScreen && visibility == VISIBLE,
+                visibleOnScreen && visibility == VISIBLE && hostResumed,
             )
         }
     }
