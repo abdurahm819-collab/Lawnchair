@@ -40,6 +40,12 @@ class LawnWidgetView(
         spec = next
     }
 
+    /** Re-renders a widget after its media or application has been changed. */
+    fun updateContent(next: LawnWidgetSpec) {
+        spec = next
+        render()
+    }
+
     fun setPlaybackAllowed(allowed: Boolean) {
         playbackAllowed = allowed
         val player = video ?: return
