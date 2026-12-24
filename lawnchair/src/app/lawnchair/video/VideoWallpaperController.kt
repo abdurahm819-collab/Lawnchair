@@ -95,12 +95,12 @@ class VideoWallpaperController(
 
     private fun ensurePlayer(): ExoPlayer {
         player?.let { return it }
-        val trackSelector = DefaultTrackSelector(context).apply {
-            // Do not select or decode audio tracks from wallpaper videos.
-            parameters = buildUponParameters()
+        val trackSelector = DefaultTrackSelector(context)
+        trackSelector.setParameters(
+            trackSelector.buildUponParameters()
                 .setTrackTypeDisabled(C.TRACK_TYPE_AUDIO, true)
-                .build()
-        }
+                .build(),
+        )
         return ExoPlayer.Builder(context)
             .setTrackSelector(trackSelector)
             .build()
