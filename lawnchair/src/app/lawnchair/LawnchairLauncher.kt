@@ -63,6 +63,7 @@ import app.lawnchair.ui.popup.LawnchairShortcut
 import app.lawnchair.util.getThemedIconPacksInstalled
 import app.lawnchair.util.unsafeLazy
 import app.lawnchair.video.VideoWallpaperController
+import app.lawnchair.widgets.LawnWidgetsLayer
 import com.android.launcher3.AbstractFloatingView
 import com.android.launcher3.BaseActivity
 import com.android.launcher3.BubbleTextView
@@ -136,6 +137,7 @@ class LawnchairLauncher :
     private lateinit var colorScheme: ColorScheme
     private var hasBackGesture = false
     private var videoWallpaperController: VideoWallpaperController? = null
+    private var lawnWidgetsLayer: LawnWidgetsLayer? = null
 
     val gestureController by unsafeLazy { GestureController(this) }
 
@@ -225,6 +227,15 @@ class LawnchairLauncher :
         savedStateRegistryController.performRestore(savedInstanceState)
         super.onCreate(savedInstanceState)
         videoWallpaperController = VideoWallpaperController(this, findViewById<LauncherRootView>(R.id.launcher))
+        lawnWidgetsLayer = LawnWidgetsLayer(this).also { layer ->
+            dragLayer.addView(
+                layer,
+                android.view.ViewGroup.LayoutParams(
+                    android.view.ViewGroup.LayoutParams.MATCH_PARENT,
+                    android.view.ViewGroup.LayoutParams.MATCH_PARENT,
+                ),
+            )
+        }
         lifecycle.handleLifecycleEvent(Lifecycle.Event.ON_CREATE)
 
         prefs.launcherTheme.subscribeChanges(this, ::updateTheme)
@@ -440,6 +451,7 @@ class LawnchairLauncher :
     override fun onResume() {
         super.onResume()
         videoWallpaperController?.onResume()
+        lawnWidgetsLayer?.onHostResume()
         lifecycle.handleLifecycleEvent(Lifecycle.Event.ON_RESUME)
         restartIfPending()
 
@@ -462,6 +474,7 @@ class LawnchairLauncher :
 
     override fun onPause() {
         videoWallpaperController?.onPause()
+        lawnWidgetsLayer?.onHostPause()
         super.onPause()
         lifecycle.handleLifecycleEvent(Lifecycle.Event.ON_PAUSE)
     }
@@ -475,6 +488,8 @@ class LawnchairLauncher :
     override fun onDestroy() {
         videoWallpaperController?.onDestroy()
         videoWallpaperController = null
+        lawnWidgetsLayer?.let { dragLayer.removeView(it) }
+        lawnWidgetsLayer = null
         super.onDestroy()
         lifecycle.handleLifecycleEvent(Lifecycle.Event.ON_DESTROY)
         // Only actually closes if required, safe to call if not enabled
@@ -486,12 +501,19 @@ class LawnchairLauncher :
         onBackPressedDispatcher.onBackPressed()
     }
 
+    fun openLawnWidgets() {
+        lawnWidgetsLayer?.openWidgets()
+    }
+
     override fun onSaveInstanceState(outState: Bundle) {
         super.onSaveInstanceState(outState)
         savedStateRegistryController.performSave(outState)
     }
 
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        if (lawnWidgetsLayer?.handleActivityResult(requestCode, resultCode, data) == true) {
+            return
+        }
         if (activityResultRegistry.dispatchResult(requestCode, resultCode, data)) {
             mPendingActivityRequestCode = -1
         } else {
