@@ -221,12 +221,12 @@ android {
     buildTypes {
         debug {
             applicationIdSuffix ".debug"
-            resValue("string", "derived_app_name", "Lawnchair (Debug)")
+            resValue("string", "derived_app_name", "LawnModded (Debug)")
             signingConfig releaseSigning
         }
 
         release {
-            resValue("string", "derived_app_name", "Lawnchair")
+            resValue("string", "derived_app_name", "LawnModded")
             signingConfig releaseSigning
             minifyEnabled true
             shrinkResources true
