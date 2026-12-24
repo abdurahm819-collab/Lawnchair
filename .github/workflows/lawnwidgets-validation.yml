@@ -1,4 +1,4 @@
-name: LawnWidgets build validation
+name: LawnModded build validation
 
 on:
   push:
