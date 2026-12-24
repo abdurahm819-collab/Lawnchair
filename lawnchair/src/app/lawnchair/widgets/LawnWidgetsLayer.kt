@@ -192,7 +192,9 @@ class LawnWidgetsLayer(
             }
             holder.getChildAt(1)?.visibility = if (value) VISIBLE else GONE
             holder.getChildAt(2)?.visibility = if (value) VISIBLE else GONE
-            (holder.getChildAt(0) as? LawnWidgetView)?.isClickable = !value
+            (holder.getChildAt(0) as? LawnWidgetView)?.let { widget ->
+                widget.isClickable = !value && widget.spec.type == LawnWidgetSpec.Type.APP
+            }
         }
     }
 
