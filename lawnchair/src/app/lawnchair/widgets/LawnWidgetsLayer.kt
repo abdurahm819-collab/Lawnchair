@@ -64,10 +64,7 @@ class LawnWidgetsLayer(
         visibility = GONE
 
         createButton.setOnClickListener { showTypePicker() }
-        doneButton.setOnClickListener {
-            setEditing(false)
-            launcher.stateManager.goToState(LauncherState.NORMAL)
-        }
+        doneButton.setOnClickListener { setEditing(false) }
         addView(
             createButton,
             LayoutParams(
@@ -98,7 +95,6 @@ class LawnWidgetsLayer(
         visibility = VISIBLE
         bringToFront()
         setEditing(true)
-        launcher.stateManager.goToState(LauncherState.EDIT_MODE)
         updateWidgetPositions()
     }
 
@@ -175,9 +171,9 @@ class LawnWidgetsLayer(
     }
 
     private fun applyLauncherState(state: LauncherState) {
-        val isHomeSurface = state == LauncherState.NORMAL || state == LauncherState.EDIT_MODE
+        val isHomeSurface = state == LauncherState.NORMAL
         visibility = if (isHomeSurface) VISIBLE else GONE
-        setEditing(state == LauncherState.EDIT_MODE)
+        if (!isHomeSurface) setEditing(false)
         if (isHomeSurface) updateWidgetPositions() else onHostPause()
     }
 
