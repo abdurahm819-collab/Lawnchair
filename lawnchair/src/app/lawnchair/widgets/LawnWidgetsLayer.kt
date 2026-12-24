@@ -113,11 +113,23 @@ class LawnWidgetsLayer(
         }
 
         val uri = data.data!!
-        runCatching {
+        val hasPersistentAccess = runCatching {
             launcher.contentResolver.takePersistableUriPermission(
                 uri,
                 Intent.FLAG_GRANT_READ_URI_PERMISSION,
             )
+            launcher.contentResolver.persistedUriPermissions.any { permission ->
+                permission.uri == uri &&
+                    permission.isReadPermission
+            }
+        }.getOrDefault(false)
+        if (!hasPersistentAccess) {
+            Toast.makeText(
+                launcher,
+                "This file provider did not allow persistent access. Choose the file again using the system file picker.",
+                Toast.LENGTH_LONG,
+            ).show()
+            return true
         }
 
         if (widgetId != null) {
@@ -405,11 +417,13 @@ class LawnWidgetsLayer(
         var touchOffsetX = 0f
         var touchOffsetY = 0f
         var pageSwitchPending = false
+        var dragSessionToken = 0
 
         widget.setOnTouchListener { _, event ->
             if (!editing) return@setOnTouchListener false
             when (event.actionMasked) {
                 MotionEvent.ACTION_DOWN -> {
+                    dragSessionToken++
                     pointerRawX = event.rawX
                     pointerRawY = event.rawY
                     val layerLocation = IntArray(2)
@@ -457,9 +471,13 @@ class LawnWidgetsLayer(
                             val targetPage = currentPage + direction
                             if (workspace.snapToPage(targetPage)) {
                                 pageSwitchPending = true
+                                val scheduledDragSession = dragSessionToken
                                 launcher.dragLayer.postDelayed({
+                                    if (scheduledDragSession != dragSessionToken) return@postDelayed
                                     pageSwitchPending = false
-                                    if (tiles.containsKey(original.id)) {
+                                    if (tiles.containsKey(original.id) &&
+                                        draggingWidgetId == original.id
+                                    ) {
                                         val currentLayerLocation = IntArray(2)
                                         launcher.dragLayer.getLocationOnScreen(currentLayerLocation)
                                         val newPageIndex = workspace.currentPage
@@ -494,6 +512,9 @@ class LawnWidgetsLayer(
                     true
                 }
                 MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                    // Invalidate any delayed page-switch callback from this drag.
+                    dragSessionToken++
+                    pageSwitchPending = false
                     draggingWidgetId = null
                     persistGeometry(activeSpec, holder)
                     updateWidgetPositions()
