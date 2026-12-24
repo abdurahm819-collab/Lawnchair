@@ -107,6 +107,7 @@ class LawnWidgetsLayer(
                 }
             } else null
             holder.getChildAt(1)?.visibility = if (value) VISIBLE else GONE
+            holder.getChildAt(2)?.visibility = if (value) VISIBLE else GONE
             (holder.getChildAt(0) as? LawnWidgetView)?.isClickable = !value
         }
     }
@@ -181,6 +182,20 @@ class LawnWidgetsLayer(
             visibility = if (editing) VISIBLE else GONE
         }
         holder.addView(resize, LayoutParams(dp(30), dp(30), Gravity.BOTTOM or Gravity.END))
+        val remove = TextView(launcher).apply {
+            text = "×"
+            textSize = 22f
+            gravity = Gravity.CENTER
+            setTextColor(android.graphics.Color.WHITE)
+            setBackgroundColor(0xCCB3261E.toInt())
+            visibility = if (editing) VISIBLE else GONE
+            setOnClickListener {
+                store.remove(spec.id)
+                tiles.remove(spec.id)
+                removeView(holder)
+            }
+        }
+        holder.addView(remove, LayoutParams(dp(30), dp(30), Gravity.TOP or Gravity.END))
         holder.x = dp(spec.xDp).toFloat()
         holder.y = dp(spec.yDp).toFloat()
         addView(holder, LayoutParams(dp(spec.widthDp), dp(spec.heightDp)))
