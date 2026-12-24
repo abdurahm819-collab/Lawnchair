@@ -12,6 +12,7 @@ import android.view.ViewTreeObserver
 import android.widget.Button
 import android.widget.FrameLayout
 import android.widget.TextView
+import android.widget.Toast
 import app.lawnchair.LawnchairLauncher
 import com.android.launcher3.CellLayout
 import com.android.launcher3.LauncherState
@@ -121,6 +122,10 @@ class LawnWidgetsLayer(
         val screenId = currentScreenId()
         val size = defaultSize(type)
         val position = findAvailablePosition(screenId, size.first, size.second)
+        if (position == null) {
+            Toast.makeText(launcher, "No free space on this home screen.", Toast.LENGTH_SHORT).show()
+            return true
+        }
         val spec = LawnWidgetSpec(
             type = type,
             page = screenId,
@@ -249,6 +254,10 @@ class LawnWidgetsLayer(
                 val screenId = currentScreenId()
                 val size = defaultSize(LawnWidgetSpec.Type.APP)
                 val position = findAvailablePosition(screenId, size.first, size.second)
+                if (position == null) {
+                    Toast.makeText(launcher, "No free space on this home screen.", Toast.LENGTH_SHORT).show()
+                    return@setItems
+                }
                 val spec = LawnWidgetSpec(
                     type = LawnWidgetSpec.Type.APP,
                     packageName = packageName,
@@ -510,8 +519,8 @@ class LawnWidgetsLayer(
         screenId: Int,
         widthDp: Float,
         heightDp: Float,
-    ): Pair<Float, Float> {
-        val page = pageFor(screenId) ?: return Pair(16f, 120f)
+    ): Pair<Float, Float>? {
+        val page = pageFor(screenId) ?: return null
         val container = page.shortcutsAndWidgets
         val density = resources.displayMetrics.density
         val spanX = ceil((widthDp * density) / max(1, page.cellWidth)).toInt()
@@ -547,7 +556,7 @@ class LawnWidgetsLayer(
                 if (!intersectsCustom) return Pair(candidateX, candidateY)
             }
         }
-        return Pair(16f, 120f)
+        return null
     }
 
     private fun dp(value: Int): Int =
