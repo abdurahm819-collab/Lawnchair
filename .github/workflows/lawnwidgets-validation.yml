@@ -5,8 +5,10 @@ on:
     branches:
       - video-wallpaper-inprocess
     paths:
-      - 'lawnchair/src/app/lawnchair/widgets/**'
       - 'lawnchair/src/app/lawnchair/LawnchairLauncher.kt'
+      - 'lawnchair/src/app/lawnchair/ui/preferences/destinations/ExperimentalFeaturesPreferences.kt'
+      - 'lawnchair/res/values/strings.xml'
+      - 'res/**'
       - 'lawnchair/AndroidManifest.xml'
       - 'src/com/android/launcher3/views/OptionsPopupView.java'
       - 'settings.gradle'
