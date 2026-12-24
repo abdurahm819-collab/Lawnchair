@@ -37,6 +37,7 @@ class LawnWidgetsLayer(
     private val doneButton = Button(launcher).apply { text = "Done" }
     private var editing = false
     private var pendingType: LawnWidgetSpec.Type? = null
+    private var pendingWidgetId: String? = null
     private var draggingWidgetId: String? = null
 
     private val workspaceScrollListener = ViewTreeObserver.OnScrollChangedListener {
@@ -102,7 +103,9 @@ class LawnWidgetsLayer(
         if (requestCode != REQUEST_MEDIA) return false
 
         val type = pendingType
+        val widgetId = pendingWidgetId
         pendingType = null
+        pendingWidgetId = null
         if (resultCode != Activity.RESULT_OK || data?.data == null || type == null) {
             return true
         }
@@ -113,6 +116,25 @@ class LawnWidgetsLayer(
                 uri,
                 Intent.FLAG_GRANT_READ_URI_PERMISSION,
             )
+        }
+
+        if (widgetId != null) {
+            val existing = store.getAll().firstOrNull { it.id == widgetId } ?: return true
+            existing.mediaUri?.let { oldUri ->
+                runCatching {
+                    launcher.contentResolver.releasePersistableUriPermission(
+                        Uri.parse(oldUri),
+                        Intent.FLAG_GRANT_READ_URI_PERMISSION,
+                    )
+                }
+            }
+            val updated = existing.copy(mediaUri = uri.toString())
+            store.save(updated)
+            val holder = tiles[widgetId]
+            holder?.tag = updated
+            (holder?.getChildAt(0) as? LawnWidgetView)?.updateContent(updated)
+            openWidgets()
+            return true
         }
 
         val screenId = currentScreenId()
@@ -193,6 +215,7 @@ class LawnWidgetsLayer(
             }
             holder.getChildAt(1)?.visibility = if (value) VISIBLE else GONE
             holder.getChildAt(2)?.visibility = if (value) VISIBLE else GONE
+            holder.getChildAt(3)?.visibility = if (value) VISIBLE else GONE
             (holder.getChildAt(0) as? LawnWidgetView)?.let { widget ->
                 widget.isClickable = !value && widget.spec.type == LawnWidgetSpec.Type.APP
             }
@@ -214,8 +237,9 @@ class LawnWidgetsLayer(
             .show()
     }
 
-    private fun launchMediaPicker(type: LawnWidgetSpec.Type) {
+    private fun launchMediaPicker(type: LawnWidgetSpec.Type, widgetId: String? = null) {
         pendingType = type
+        pendingWidgetId = widgetId
         val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
             addCategory(Intent.CATEGORY_OPENABLE)
             this.type = if (type == LawnWidgetSpec.Type.PHOTO) "image/*" else "video/*"
@@ -227,7 +251,7 @@ class LawnWidgetsLayer(
         launcher.startActivityForResult(intent, REQUEST_MEDIA)
     }
 
-    private fun showAppPicker() {
+    private fun showAppPicker(widgetId: String? = null) {
         val pm = launcher.packageManager
         val launcherIntent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
         val apps = pm.queryIntentActivities(launcherIntent, 0)
@@ -247,27 +271,58 @@ class LawnWidgetsLayer(
             .setTitle("Choose an app")
             .setItems(labels) { _, which ->
                 val packageName = apps[which].activityInfo.packageName
-                val screenId = currentScreenId()
-                val size = defaultSize(LawnWidgetSpec.Type.APP)
-                val position = findAvailablePosition(screenId, size.first, size.second)
-                if (position == null) {
-                    Toast.makeText(launcher, "No free space on this home screen.", Toast.LENGTH_SHORT).show()
-                    return@setItems
+                val existing = widgetId?.let { id -> store.getAll().firstOrNull { it.id == id } }
+                val spec = if (existing != null) {
+                    existing.copy(packageName = packageName)
+                } else {
+                    val screenId = currentScreenId()
+                    val size = defaultSize(LawnWidgetSpec.Type.APP)
+                    val position = findAvailablePosition(screenId, size.first, size.second)
+                    if (position == null) {
+                        Toast.makeText(launcher, "No free space on this home screen.", Toast.LENGTH_SHORT).show()
+                        return@setItems
+                    }
+                    LawnWidgetSpec(
+                        type = LawnWidgetSpec.Type.APP,
+                        packageName = packageName,
+                        page = screenId,
+                        xDp = position.first,
+                        yDp = position.second,
+                        widthDp = size.first,
+                        heightDp = size.second,
+                    )
                 }
-                val spec = LawnWidgetSpec(
-                    type = LawnWidgetSpec.Type.APP,
-                    packageName = packageName,
-                    page = screenId,
-                    xDp = position.first,
-                    yDp = position.second,
-                    widthDp = size.first,
-                    heightDp = size.second,
-                )
                 store.save(spec)
-                addWidget(spec)
+                if (existing != null) {
+                    val holder = tiles[existing.id]
+                    holder?.tag = spec
+                    (holder?.getChildAt(0) as? LawnWidgetView)?.updateContent(spec)
+                } else {
+                    addWidget(spec)
+                }
                 openWidgets()
             }
             .setNegativeButton("Cancel", null)
+            .show()
+    }
+
+    private fun showWidgetEditor(spec: LawnWidgetSpec) {
+        val changeLabel = when (spec.type) {
+            LawnWidgetSpec.Type.PHOTO -> "Change photo"
+            LawnWidgetSpec.Type.VIDEO -> "Change video"
+            LawnWidgetSpec.Type.APP -> "Choose another app"
+        }
+        AlertDialog.Builder(launcher)
+            .setTitle("Edit widget")
+            .setItems(arrayOf(changeLabel, "Cancel")) { _, which ->
+                if (which == 0) {
+                    when (spec.type) {
+                        LawnWidgetSpec.Type.PHOTO,
+                        LawnWidgetSpec.Type.VIDEO -> launchMediaPicker(spec.type, spec.id)
+                        LawnWidgetSpec.Type.APP -> showAppPicker(spec.id)
+                    }
+                }
+            }
             .show()
     }
 
@@ -308,13 +363,21 @@ class LawnWidgetsLayer(
             setBackgroundColor(0xCCB3261E.toInt())
             visibility = if (editing) VISIBLE else GONE
             contentDescription = "Remove widget"
-            setOnClickListener {
-                store.remove(spec.id)
-                tiles.remove(spec.id)
-                removeView(holder)
-            }
+            setOnClickListener { removeWidget(spec.id, holder) }
         }
         holder.addView(remove, LayoutParams(dp(32), dp(32), Gravity.TOP or Gravity.END))
+
+        val edit = TextView(launcher).apply {
+            text = "⋯"
+            textSize = 20f
+            gravity = Gravity.CENTER
+            setTextColor(Color.WHITE)
+            setBackgroundColor(0xCC30343B.toInt())
+            visibility = if (editing) VISIBLE else GONE
+            contentDescription = "Edit widget"
+            setOnClickListener { showWidgetEditor(holder.tag as? LawnWidgetSpec ?: spec) }
+        }
+        holder.addView(edit, LayoutParams(dp(32), dp(32), Gravity.TOP or Gravity.START))
 
         addView(holder, LayoutParams(dp(spec.widthDp), dp(spec.heightDp)))
         tiles[spec.id] = holder
@@ -478,6 +541,21 @@ class LawnWidgetsLayer(
                 else -> true
             }
         }
+    }
+
+    private fun removeWidget(widgetId: String, holder: FrameLayout) {
+        val spec = holder.tag as? LawnWidgetSpec
+        spec?.mediaUri?.let { uri ->
+            runCatching {
+                launcher.contentResolver.releasePersistableUriPermission(
+                    Uri.parse(uri),
+                    Intent.FLAG_GRANT_READ_URI_PERMISSION,
+                )
+            }
+        }
+        store.remove(widgetId)
+        tiles.remove(widgetId)
+        removeView(holder)
     }
 
     private fun persistGeometry(original: LawnWidgetSpec, holder: FrameLayout) {
