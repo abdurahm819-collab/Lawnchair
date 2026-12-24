@@ -6,11 +6,11 @@ import android.graphics.Outline
 import android.net.Uri
 import android.view.View
 import android.view.ViewOutlineProvider
+import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.VideoView
 import android.widget.ImageView.ScaleType
-import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 
 /**
  * Renderer for LawnModded-owned widgets. These tiles deliberately do not
@@ -23,7 +23,7 @@ class LawnWidgetView(
 
     private val image = ImageView(context)
     private var video: VideoView? = null
-    private var playbackEnabled = true
+    private var playbackAllowed = false
 
     init {
         clipToOutline = true
@@ -32,32 +32,28 @@ class LawnWidgetView(
                 outline.setRoundRect(0, 0, view.width, view.height, dp(20f))
             }
         }
-        addView(image, LayoutParams(MATCH_PARENT, MATCH_PARENT))
         render()
     }
 
-    fun update(next: LawnWidgetSpec) {
+    /** Updates saved geometry without recreating the video surface. */
+    fun updateSpec(next: LawnWidgetSpec) {
         spec = next
-        render()
     }
 
-    fun pausePlayback() {
-        playbackEnabled = false
-        video?.let { if (it.isPlaying) it.pause() }
-    }
-
-    fun resumePlayback() {
-        playbackEnabled = true
-        video?.let { player ->
-            if (playbackEnabled && visibility == VISIBLE && windowVisibility == VISIBLE) player.start()
+    fun setPlaybackAllowed(allowed: Boolean) {
+        playbackAllowed = allowed
+        val player = video ?: return
+        if (!allowed) {
+            if (player.isPlaying) player.pause()
+        } else if (visibility == VISIBLE && windowVisibility == VISIBLE) {
+            player.start()
         }
     }
 
     private fun render() {
         video?.stopPlayback()
         video = null
-        image.visibility = GONE
-        removeView(image)
+        removeAllViews()
 
         when (spec.type) {
             LawnWidgetSpec.Type.PHOTO -> renderPhoto()
@@ -68,8 +64,8 @@ class LawnWidgetView(
 
     private fun renderPhoto() {
         image.scaleType = ScaleType.CENTER_CROP
+        image.setPadding(0, 0, 0, 0)
         image.setImageURI(spec.mediaUri?.let(Uri::parse))
-        image.visibility = VISIBLE
         addView(image, LayoutParams(MATCH_PARENT, MATCH_PARENT))
         setOnClickListener(null)
         contentDescription = "Photo widget"
@@ -84,7 +80,15 @@ class LawnWidgetView(
         player.setOnPreparedListener { mediaPlayer ->
             mediaPlayer.isLooping = true
             mediaPlayer.setVolume(0f, 0f)
-            if (visibility == VISIBLE && windowVisibility == VISIBLE) player.start()
+            if (playbackAllowed && visibility == VISIBLE && windowVisibility == VISIBLE) {
+                player.start()
+            } else {
+                player.pause()
+            }
+        }
+        player.setOnErrorListener { _, _, _ ->
+            playbackAllowed = false
+            true
         }
         setOnClickListener(null)
         contentDescription = "Video widget"
@@ -97,9 +101,8 @@ class LawnWidgetView(
         }.getOrNull() ?: return
 
         image.scaleType = ScaleType.FIT_CENTER
-        image.setPadding(dp(18f).toInt(), dp(18f).toInt(), dp(18f).toInt(), dp(18f).toInt())
+        image.setPadding(dp(12f).toInt(), dp(12f).toInt(), dp(12f).toInt(), dp(12f).toInt())
         image.setImageDrawable(appIcon)
-        image.visibility = VISIBLE
         addView(image, LayoutParams(MATCH_PARENT, MATCH_PARENT))
         contentDescription = runCatching {
             context.packageManager.getApplicationLabel(
@@ -116,13 +119,15 @@ class LawnWidgetView(
         }
     }
 
-    override fun onAttachedToWindow() {
-        super.onAttachedToWindow()
-        resumePlayback()
+    override fun onVisibilityChanged(changedView: View, visibility: Int) {
+        super.onVisibilityChanged(changedView, visibility)
+        if (changedView === this && visibility != VISIBLE) {
+            setPlaybackAllowed(false)
+        }
     }
 
     override fun onDetachedFromWindow() {
-        pausePlayback()
+        setPlaybackAllowed(false)
         super.onDetachedFromWindow()
     }
 
