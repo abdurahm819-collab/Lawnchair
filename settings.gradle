@@ -6,6 +6,8 @@ pluginManagement {
                 includeGroupByRegex(".*android.*")
             }
         }
+        // KSP publishes its Gradle plugin marker and implementation to Maven Central.
+        mavenCentral()
         gradlePluginPortal()
     }
 }
