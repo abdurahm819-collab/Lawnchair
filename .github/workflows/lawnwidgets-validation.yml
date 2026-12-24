@@ -7,6 +7,7 @@ on:
     paths:
       - 'lawnchair/src/app/lawnchair/LawnchairLauncher.kt'
       - 'lawnchair/src/app/lawnchair/ui/preferences/destinations/ExperimentalFeaturesPreferences.kt'
+      - 'lawnchair/src/app/lawnchair/video/VideoWallpaperController.kt'
       - 'lawnchair/res/values/strings.xml'
       - 'res/**'
       - 'lawnchair/AndroidManifest.xml'
