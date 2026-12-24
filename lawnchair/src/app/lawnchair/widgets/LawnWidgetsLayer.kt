@@ -4,6 +4,7 @@ import android.app.Activity
 import android.app.AlertDialog
 import android.content.Intent
 import android.graphics.Color
+import android.graphics.Rect
 import android.graphics.drawable.GradientDrawable
 import android.net.Uri
 import android.view.Gravity
@@ -121,7 +122,7 @@ class LawnWidgetsLayer(
 
         if (widgetId != null) {
             val existing = store.getAll().firstOrNull { it.id == widgetId } ?: return true
-            existing.mediaUri?.let { oldUri ->
+            existing.mediaUri?.takeIf { it != uri.toString() }?.let { oldUri ->
                 runCatching {
                     launcher.contentResolver.releasePersistableUriPermission(
                         Uri.parse(oldUri),
@@ -142,6 +143,12 @@ class LawnWidgetsLayer(
         val size = defaultSize(type)
         val position = findAvailablePosition(screenId, size.first, size.second)
         if (position == null) {
+            runCatching {
+                launcher.contentResolver.releasePersistableUriPermission(
+                    uri,
+                    Intent.FLAG_GRANT_READ_URI_PERMISSION,
+                )
+            }
             Toast.makeText(launcher, "No free space on this home screen.", Toast.LENGTH_SHORT).show()
             return true
         }
@@ -489,6 +496,7 @@ class LawnWidgetsLayer(
                 MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
                     draggingWidgetId = null
                     persistGeometry(activeSpec, holder)
+                    updateWidgetPositions()
                     true
                 }
                 else -> true
@@ -577,6 +585,7 @@ class LawnWidgetsLayer(
     private fun updateWidgetPositions() {
         if (!isAttachedToWindow || width == 0 || height == 0) return
         tiles.forEach { (id, holder) ->
+            if (id == draggingWidgetId) return@forEach
             val spec = holder.tag as? LawnWidgetSpec ?: return@forEach
             val page = pageFor(spec.page) ?: return@forEach
             if (page.width <= 0 || page.height <= 0) return@forEach
@@ -625,9 +634,9 @@ class LawnWidgetsLayer(
     }
 
     private fun pageFor(screenId: Int): CellLayout? {
-        val workspace = launcher.workspace
-        return workspace.getScreenWithId(screenId)
-            ?: workspace.getScreenWithId(currentScreenId())
+        // Never silently move a saved widget to a different page if its original
+        // Workspace screen has temporarily not been bound yet.
+        return launcher.workspace.getScreenWithId(screenId)
     }
 
     private fun currentScreenId(): Int {
@@ -670,10 +679,7 @@ class LawnWidgetsLayer(
         val spanY = ceil((heightDp * density) / max(1, page.cellHeight)).toInt()
             .coerceIn(1, page.countY)
         val existing = store.getAll().filter { it.page == screenId }
-        val containerLocation = IntArray(2)
-        val pageLocation = IntArray(2)
-        container.getLocationOnScreen(containerLocation)
-        page.getLocationOnScreen(pageLocation)
+        val cellBounds = Rect()
 
         for (cellY in 0..(page.countY - spanY)) {
             for (cellX in 0..(page.countX - spanX)) {
@@ -685,10 +691,9 @@ class LawnWidgetsLayer(
                 }
                 if (!free) continue
 
-                val candidateX = (containerLocation[0] - pageLocation[0]) / density +
-                    (cellX * page.cellWidth) / density
-                val candidateY = (containerLocation[1] - pageLocation[1]) / density +
-                    (cellY * page.cellHeight) / density
+                page.cellToRect(cellX, cellY, spanX, spanY, cellBounds)
+                val candidateX = cellBounds.left / density
+                val candidateY = cellBounds.top / density
                 val intersectsCustom = existing.any { item ->
                     candidateX < item.xDp + item.widthDp &&
                         candidateX + widthDp > item.xDp &&
