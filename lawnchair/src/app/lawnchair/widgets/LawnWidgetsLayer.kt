@@ -392,19 +392,13 @@ class LawnWidgetsLayer(
                                 pageSwitchPending = true
                                 launcher.dragLayer.postDelayed({
                                     pageSwitchPending = false
-                                    if (draggingWidgetId == original.id) {
+                                    if (tiles.containsKey(original.id)) {
                                         val currentLayerLocation = IntArray(2)
                                         launcher.dragLayer.getLocationOnScreen(currentLayerLocation)
-                                        val stillAtEdge = if (direction > 0) {
-                                            pointerRawX >= currentLayerLocation[0] +
-                                                width - edgeSize
-                                        } else {
-                                            pointerRawX <= currentLayerLocation[0] + edgeSize
-                                        }
                                         val newPageIndex = workspace.currentPage
                                         val newScreenId = workspace.getScreenIdForPageIndex(newPageIndex)
                                         val newPage = workspace.getScreenWithId(newScreenId)
-                                        if (stillAtEdge && newScreenId >= 0 && newPage != null) {
+                                        if (newScreenId >= 0 && newPage != null) {
                                             val newOrigin = pageOriginInLayer(newPage)
                                             val newMaxX = newOrigin.first +
                                                 max(0, newPage.width - holderWidth)
@@ -422,6 +416,8 @@ class LawnWidgetsLayer(
                                                     .coerceAtLeast(0f),
                                             )
                                             holder.tag = activeSpec
+                                            store.save(activeSpec)
+                                            updateWidgetPositions()
                                         }
                                     }
                                 }, PAGE_SWITCH_DELAY_MS)
