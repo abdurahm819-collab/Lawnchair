@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - '*-dev'
+      - 'video-wallpaper-inprocess'
     paths-ignore:
       - '.idea/**'
       - '.gitattributes'
