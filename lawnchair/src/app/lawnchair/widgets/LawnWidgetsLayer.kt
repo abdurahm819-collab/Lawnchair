@@ -1,23 +1,33 @@
 package app.lawnchair.widgets
 
+import android.app.Activity
 import android.app.AlertDialog
 import android.content.Intent
+import android.graphics.Color
+import android.graphics.drawable.GradientDrawable
 import android.net.Uri
 import android.view.Gravity
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
+import android.view.ViewTreeObserver
 import android.widget.Button
 import android.widget.FrameLayout
 import android.widget.TextView
 import app.lawnchair.LawnchairLauncher
-import com.android.launcher3.Utilities
+import com.android.launcher3.CellLayout
+import com.android.launcher3.LauncherState
+import com.android.launcher3.statemanager.StateManager
+import kotlin.math.ceil
 import kotlin.math.max
 import kotlin.math.min
 
 /**
- * LawnModded-owned widget surface. This intentionally does not use Android
- * AppWidgetHost, RemoteViews, or AppWidgetProvider.
+ * LawnModded-owned home-screen widgets.
+ *
+ * Widget positions are stored relative to a Workspace screen, while this view
+ * is a transparent DragLayer overlay. That lets widgets follow Workspace page
+ * scrolling without registering them as Android AppWidgets.
  */
 class LawnWidgetsLayer(
     private val launcher: LawnchairLauncher,
@@ -29,56 +39,103 @@ class LawnWidgetsLayer(
     private val doneButton = Button(launcher).apply { text = "Done" }
     private var editing = false
     private var pendingType: LawnWidgetSpec.Type? = null
+    private var draggingWidgetId: String? = null
+
+    private val workspaceScrollListener = ViewTreeObserver.OnScrollChangedListener {
+        updateWidgetPositions()
+    }
+    private val workspaceLayoutListener = ViewTreeObserver.OnGlobalLayoutListener {
+        updateWidgetPositions()
+    }
+    private val stateListener = object : StateManager.StateListener<LauncherState> {
+        override fun onStateTransitionStart(toState: LauncherState) {
+            applyLauncherState(toState)
+        }
+
+        override fun onStateTransitionComplete(finalState: LauncherState) {
+            applyLauncherState(finalState)
+        }
+    }
 
     init {
-        setBackgroundColor(android.graphics.Color.TRANSPARENT)
+        setBackgroundColor(Color.TRANSPARENT)
         clipChildren = false
         clipToPadding = false
         isClickable = false
         isFocusable = false
+        visibility = GONE
 
         createButton.setOnClickListener { showTypePicker() }
-        doneButton.setOnClickListener { setEditing(false) }
-        addView(createButton, LayoutParams(
-            LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT,
-            Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL,
-        ))
-        addView(doneButton, LayoutParams(
-            LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT,
-            Gravity.BOTTOM or Gravity.END,
-        ))
+        doneButton.setOnClickListener {
+            setEditing(false)
+            launcher.stateManager.goToState(LauncherState.NORMAL)
+        }
+        addView(
+            createButton,
+            LayoutParams(
+                LayoutParams.WRAP_CONTENT,
+                LayoutParams.WRAP_CONTENT,
+                Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL,
+            ).apply {
+                bottomMargin = dp(18)
+            },
+        )
+        addView(
+            doneButton,
+            LayoutParams(
+                LayoutParams.WRAP_CONTENT,
+                LayoutParams.WRAP_CONTENT,
+                Gravity.BOTTOM or Gravity.END,
+            ).apply {
+                bottomMargin = dp(18)
+                marginEnd = dp(16)
+            },
+        )
+
         renderStoredWidgets()
         setEditing(false)
     }
 
     fun openWidgets() {
         visibility = VISIBLE
-        setEditing(true)
         bringToFront()
+        setEditing(true)
+        launcher.stateManager.goToState(LauncherState.EDIT_MODE)
+        updateWidgetPositions()
     }
 
     fun handleActivityResult(requestCode: Int, resultCode: Int, data: Intent?): Boolean {
-        if (requestCode != REQUEST_MEDIA || resultCode != android.app.Activity.RESULT_OK) {
-            return requestCode == REQUEST_MEDIA
+        if (requestCode != REQUEST_MEDIA) return false
+
+        val type = pendingType
+        pendingType = null
+        if (resultCode != Activity.RESULT_OK || data?.data == null || type == null) {
+            return true
         }
-        val uri = data?.data ?: return true
-        val type = pendingType ?: return true
+
+        val uri = data.data!!
         runCatching {
             launcher.contentResolver.takePersistableUriPermission(
                 uri,
                 Intent.FLAG_GRANT_READ_URI_PERMISSION,
             )
         }
+
+        val screenId = currentScreenId()
+        val size = defaultSize(type)
+        val position = findAvailablePosition(screenId, size.first, size.second)
         val spec = LawnWidgetSpec(
             type = type,
+            page = screenId,
             mediaUri = uri.toString(),
-            xDp = 16f + (store.getAll().size % 3) * 120f,
-            yDp = 120f + (store.getAll().size / 3) * 120f,
+            xDp = position.first,
+            yDp = position.second,
+            widthDp = size.first,
+            heightDp = size.second,
         )
         store.save(spec)
         addWidget(spec)
-        pendingType = null
-        setEditing(true)
+        openWidgets()
         return true
     }
 
@@ -86,6 +143,7 @@ class LawnWidgetsLayer(
         tiles.values.forEach { holder ->
             (holder.getChildAt(0) as? LawnWidgetView)?.resumePlayback()
         }
+        updateWidgetPositions()
     }
 
     fun onHostPause() {
@@ -94,18 +152,49 @@ class LawnWidgetsLayer(
         }
     }
 
+    override fun onAttachedToWindow() {
+        super.onAttachedToWindow()
+        launcher.stateManager.addStateListener(stateListener)
+        val observer = launcher.workspace.viewTreeObserver
+        if (observer.isAlive) {
+            observer.addOnScrollChangedListener(workspaceScrollListener)
+            observer.addOnGlobalLayoutListener(workspaceLayoutListener)
+        }
+        applyLauncherState(launcher.stateManager.state)
+        updateWidgetPositions()
+    }
+
+    override fun onDetachedFromWindow() {
+        launcher.stateManager.removeStateListener(stateListener)
+        val observer = launcher.workspace.viewTreeObserver
+        if (observer.isAlive) {
+            observer.removeOnScrollChangedListener(workspaceScrollListener)
+            observer.removeOnGlobalLayoutListener(workspaceLayoutListener)
+        }
+        super.onDetachedFromWindow()
+    }
+
+    private fun applyLauncherState(state: LauncherState) {
+        val isHomeSurface = state == LauncherState.NORMAL || state == LauncherState.EDIT_MODE
+        visibility = if (isHomeSurface) VISIBLE else GONE
+        setEditing(state == LauncherState.EDIT_MODE)
+        if (isHomeSurface) updateWidgetPositions()
+    }
+
     private fun setEditing(value: Boolean) {
         editing = value
         createButton.visibility = if (value) VISIBLE else GONE
         doneButton.visibility = if (value) VISIBLE else GONE
-        tiles.values.forEach { holder ->
+        tiles.forEach { (_, holder) ->
             holder.foreground = if (value) {
-                android.graphics.drawable.GradientDrawable().apply {
-                    setColor(android.graphics.Color.TRANSPARENT)
+                GradientDrawable().apply {
+                    setColor(Color.TRANSPARENT)
                     setStroke(dp(1), 0xFF8AB4F8.toInt())
                     cornerRadius = dp(20).toFloat()
                 }
-            } else null
+            } else {
+                null
+            }
             holder.getChildAt(1)?.visibility = if (value) VISIBLE else GONE
             holder.getChildAt(2)?.visibility = if (value) VISIBLE else GONE
             (holder.getChildAt(0) as? LawnWidgetView)?.isClickable = !value
@@ -132,32 +221,49 @@ class LawnWidgetsLayer(
         val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
             addCategory(Intent.CATEGORY_OPENABLE)
             this.type = if (type == LawnWidgetSpec.Type.PHOTO) "image/*" else "video/*"
-            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION)
+            addFlags(
+                Intent.FLAG_GRANT_READ_URI_PERMISSION or
+                    Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION,
+            )
         }
         launcher.startActivityForResult(intent, REQUEST_MEDIA)
     }
 
     private fun showAppPicker() {
         val pm = launcher.packageManager
-        val intent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
-        val apps = pm.queryIntentActivities(intent, 0)
+        val launcherIntent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
+        val apps = pm.queryIntentActivities(launcherIntent, 0)
             .distinctBy { it.activityInfo.packageName }
             .sortedBy { it.loadLabel(pm).toString().lowercase() }
-        if (apps.isEmpty()) return
+
+        if (apps.isEmpty()) {
+            AlertDialog.Builder(launcher)
+                .setMessage("No launchable apps were found.")
+                .setPositiveButton("OK", null)
+                .show()
+            return
+        }
+
         val labels = apps.map { it.loadLabel(pm).toString() }.toTypedArray()
         AlertDialog.Builder(launcher)
             .setTitle("Choose an app")
             .setItems(labels) { _, which ->
                 val packageName = apps[which].activityInfo.packageName
+                val screenId = currentScreenId()
+                val size = defaultSize(LawnWidgetSpec.Type.APP)
+                val position = findAvailablePosition(screenId, size.first, size.second)
                 val spec = LawnWidgetSpec(
                     type = LawnWidgetSpec.Type.APP,
                     packageName = packageName,
-                    xDp = 16f + (store.getAll().size % 3) * 120f,
-                    yDp = 120f + (store.getAll().size / 3) * 120f,
+                    page = screenId,
+                    xDp = position.first,
+                    yDp = position.second,
+                    widthDp = size.first,
+                    heightDp = size.second,
                 )
                 store.save(spec)
                 addWidget(spec)
-                setEditing(true)
+                openWidgets()
             }
             .setNegativeButton("Cancel", null)
             .show()
@@ -169,113 +275,254 @@ class LawnWidgetsLayer(
 
     private fun addWidget(spec: LawnWidgetSpec) {
         tiles.remove(spec.id)?.let(::removeView)
-        val holder = FrameLayout(launcher)
+
+        val holder = FrameLayout(launcher).apply {
+            clipChildren = false
+            clipToPadding = false
+            tag = spec
+        }
         val widget = LawnWidgetView(launcher, spec)
-        holder.addView(widget, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
+        holder.addView(
+            widget,
+            LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT),
+        )
 
         val resize = TextView(launcher).apply {
             text = "↘"
             textSize = 18f
             gravity = Gravity.CENTER
-            setTextColor(android.graphics.Color.WHITE)
+            setTextColor(Color.WHITE)
             setBackgroundColor(0xCC30343B.toInt())
             visibility = if (editing) VISIBLE else GONE
+            contentDescription = "Resize widget"
         }
-        holder.addView(resize, LayoutParams(dp(30), dp(30), Gravity.BOTTOM or Gravity.END))
+        holder.addView(resize, LayoutParams(dp(32), dp(32), Gravity.BOTTOM or Gravity.END))
+
         val remove = TextView(launcher).apply {
             text = "×"
             textSize = 22f
             gravity = Gravity.CENTER
-            setTextColor(android.graphics.Color.WHITE)
+            setTextColor(Color.WHITE)
             setBackgroundColor(0xCCB3261E.toInt())
             visibility = if (editing) VISIBLE else GONE
+            contentDescription = "Remove widget"
             setOnClickListener {
                 store.remove(spec.id)
                 tiles.remove(spec.id)
                 removeView(holder)
             }
         }
-        holder.addView(remove, LayoutParams(dp(30), dp(30), Gravity.TOP or Gravity.END))
-        holder.x = dp(spec.xDp).toFloat()
-        holder.y = dp(spec.yDp).toFloat()
+        holder.addView(remove, LayoutParams(dp(32), dp(32), Gravity.TOP or Gravity.END))
+
         addView(holder, LayoutParams(dp(spec.widthDp), dp(spec.heightDp)))
         tiles[spec.id] = holder
+        installMoveGesture(spec, holder, widget)
+        installResizeGesture(spec, holder, resize)
+        updateWidgetPositions()
+    }
 
-        var lastX = 0f
-        var lastY = 0f
-        widget.setOnTouchListener { view, event ->
+    private fun installMoveGesture(
+        original: LawnWidgetSpec,
+        holder: FrameLayout,
+        widget: LawnWidgetView,
+    ) {
+        var downRawX = 0f
+        var downRawY = 0f
+        var startX = 0f
+        var startY = 0f
+
+        widget.setOnTouchListener { _, event ->
             if (!editing) return@setOnTouchListener false
             when (event.actionMasked) {
                 MotionEvent.ACTION_DOWN -> {
-                    lastX = event.rawX
-                    lastY = event.rawY
+                    downRawX = event.rawX
+                    downRawY = event.rawY
+                    startX = holder.x
+                    startY = holder.y
+                    draggingWidgetId = original.id
+                    holder.bringToFront()
                     true
                 }
                 MotionEvent.ACTION_MOVE -> {
-                    holder.x += event.rawX - lastX
-                    holder.y += event.rawY - lastY
-                    lastX = event.rawX
-                    lastY = event.rawY
+                    val page = pageFor(original.page) ?: return@setOnTouchListener true
+                    val pageOrigin = pageOriginInLayer(page)
+                    val maxX = pageOrigin.first + max(0, page.width - holder.width)
+                    val maxY = pageOrigin.second + max(0, page.height - holder.height)
+                    holder.x = (startX + event.rawX - downRawX)
+                        .coerceIn(pageOrigin.first, maxX)
+                    holder.y = (startY + event.rawY - downRawY)
+                        .coerceIn(pageOrigin.second, maxY)
                     true
                 }
                 MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
-                    persistGeometry(spec, holder)
+                    draggingWidgetId = null
+                    persistGeometry(original, holder)
                     true
                 }
                 else -> true
             }
         }
+    }
+
+    private fun installResizeGesture(
+        original: LawnWidgetSpec,
+        holder: FrameLayout,
+        resize: View,
+    ) {
+        var downRawX = 0f
+        var downRawY = 0f
+        var startWidth = 0
+        var startHeight = 0
+
         resize.setOnTouchListener { _, event ->
             if (!editing) return@setOnTouchListener false
             when (event.actionMasked) {
                 MotionEvent.ACTION_DOWN -> {
-                    lastX = event.rawX
-                    lastY = event.rawY
+                    downRawX = event.rawX
+                    downRawY = event.rawY
+                    startWidth = holder.width
+                    startHeight = holder.height
                     true
                 }
                 MotionEvent.ACTION_MOVE -> {
+                    val page = pageFor(original.page) ?: return@setOnTouchListener true
+                    val pageOrigin = pageOriginInLayer(page)
+                    val density = resources.displayMetrics.density
+                    val localLeft = holder.x - pageOrigin.first
+                    val localTop = holder.y - pageOrigin.second
+                    val maxWidth = max(dp(64), (page.width - localLeft).toInt())
+                    val maxHeight = max(dp(64), (page.height - localTop).toInt())
                     val params = holder.layoutParams
-                    params.width = max(dp(64), params.width + (event.rawX - lastX).toInt())
-                    params.height = max(dp(64), params.height + (event.rawY - lastY).toInt())
+                    params.width = (startWidth + event.rawX - downRawX)
+                        .toInt().coerceIn(dp(64), maxWidth)
+                    params.height = (startHeight + event.rawY - downRawY)
+                        .toInt().coerceIn(dp(64), maxHeight)
                     holder.layoutParams = params
-                    lastX = event.rawX
-                    lastY = event.rawY
+                    holder.requestLayout()
                     true
                 }
                 MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
-                    persistGeometry(spec, holder)
+                    persistGeometry(original, holder)
                     true
                 }
                 else -> true
             }
         }
-        holder.setOnLongClickListener {
-            AlertDialog.Builder(launcher)
-                .setItems(arrayOf("Remove widget", "Cancel")) { _, which ->
-                    if (which == 0) {
-                        store.remove(spec.id)
-                        tiles.remove(spec.id)
-                        removeView(holder)
-                    }
-                }.show()
-            true
-        }
     }
 
     private fun persistGeometry(original: LawnWidgetSpec, holder: FrameLayout) {
+        val page = pageFor(original.page) ?: return
+        val pageOrigin = pageOriginInLayer(page)
         val density = resources.displayMetrics.density
         val updated = original.copy(
-            xDp = holder.x / density,
-            yDp = holder.y / density,
-            widthDp = holder.layoutParams.width / density,
-            heightDp = holder.layoutParams.height / density,
+            xDp = ((holder.x - pageOrigin.first) / density).coerceAtLeast(0f),
+            yDp = ((holder.y - pageOrigin.second) / density).coerceAtLeast(0f),
+            widthDp = (holder.width / density).coerceAtLeast(64f),
+            heightDp = (holder.height / density).coerceAtLeast(64f),
         )
+        holder.tag = updated
         store.save(updated)
-        val widget = holder.getChildAt(0) as? LawnWidgetView
-        widget?.update(updated)
+        (holder.getChildAt(0) as? LawnWidgetView)?.updateSpec(updated)
     }
 
-    private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
+    private fun updateWidgetPositions() {
+        if (!isAttachedToWindow || width == 0 || height == 0) return
+        tiles.forEach { (id, holder) ->
+            if (id == draggingWidgetId) return@forEach
+            val spec = holder.tag as? LawnWidgetSpec ?: return@forEach
+            val page = pageFor(spec.page) ?: return@forEach
+            val origin = pageOriginInLayer(page)
+            holder.x = origin.first + dp(spec.xDp).toFloat()
+            holder.y = origin.second + dp(spec.yDp).toFloat()
+            val visibleOnScreen = holder.x + holder.width > 0 &&
+                holder.y + holder.height > 0 &&
+                holder.x < width && holder.y < height
+            holder.visibility = if (visibleOnScreen) VISIBLE else GONE
+        }
+    }
+
+    private fun pageFor(screenId: Int): CellLayout? {
+        val workspace = launcher.workspace
+        return workspace.getScreenWithId(screenId)
+            ?: workspace.getScreenWithId(currentScreenId())
+    }
+
+    private fun currentScreenId(): Int {
+        val workspace = launcher.workspace
+        val id = workspace.getScreenIdForPageIndex(workspace.currentPage)
+        return if (id >= 0) id else 0
+    }
+
+    private fun pageOriginInLayer(page: View): Pair<Float, Float> {
+        val pageLocation = IntArray(2)
+        val layerLocation = IntArray(2)
+        page.getLocationOnScreen(pageLocation)
+        launcher.dragLayer.getLocationOnScreen(layerLocation)
+        return Pair(
+            (pageLocation[0] - layerLocation[0]).toFloat(),
+            (pageLocation[1] - layerLocation[1]).toFloat(),
+        )
+    }
+
+    private fun defaultSize(type: LawnWidgetSpec.Type): Pair<Float, Float> = when (type) {
+        LawnWidgetSpec.Type.PHOTO -> Pair(148f, 148f)
+        LawnWidgetSpec.Type.VIDEO -> Pair(184f, 120f)
+        LawnWidgetSpec.Type.APP -> Pair(68f, 68f)
+    }
+
+    /**
+     * Look for an empty grid region on the current screen, including space
+     * occupied by other LawnWidgets. Coordinates are saved relative to the page.
+     */
+    private fun findAvailablePosition(
+        screenId: Int,
+        widthDp: Float,
+        heightDp: Float,
+    ): Pair<Float, Float> {
+        val page = pageFor(screenId) ?: return Pair(16f, 120f)
+        val container = page.shortcutsAndWidgets
+        val density = resources.displayMetrics.density
+        val spanX = ceil((widthDp * density) / max(1, page.cellWidth)).toInt()
+            .coerceIn(1, page.countX)
+        val spanY = ceil((heightDp * density) / max(1, page.cellHeight)).toInt()
+            .coerceIn(1, page.countY)
+        val existing = store.getAll().filter { it.page == screenId }
+        val containerLocation = IntArray(2)
+        val pageLocation = IntArray(2)
+        container.getLocationOnScreen(containerLocation)
+        page.getLocationOnScreen(pageLocation)
+
+        for (cellY in 0..(page.countY - spanY)) {
+            for (cellX in 0..(page.countX - spanX)) {
+                var free = true
+                for (x in cellX until cellX + spanX) {
+                    for (y in cellY until cellY + spanY) {
+                        if (container.getChildAt(x, y) != null) free = false
+                    }
+                }
+                if (!free) continue
+
+                val candidateX = (containerLocation[0] - pageLocation[0]) / density +
+                    (cellX * page.cellWidth) / density
+                val candidateY = (containerLocation[1] - pageLocation[1]) / density +
+                    (cellY * page.cellHeight) / density
+                val intersectsCustom = existing.any { item ->
+                    candidateX < item.xDp + item.widthDp &&
+                        candidateX + widthDp > item.xDp &&
+                        candidateY < item.yDp + item.heightDp &&
+                        candidateY + heightDp > item.yDp
+                }
+                if (!intersectsCustom) return Pair(candidateX, candidateY)
+            }
+        }
+        return Pair(16f, 120f)
+    }
+
+    private fun dp(value: Int): Int =
+        (value * resources.displayMetrics.density).toInt()
+
+    private fun dp(value: Float): Int =
+        (value * resources.displayMetrics.density).toInt()
 
     companion object {
         const val REQUEST_MEDIA = 0x4C57
