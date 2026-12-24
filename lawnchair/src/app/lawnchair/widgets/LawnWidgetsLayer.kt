@@ -333,24 +333,22 @@ class LawnWidgetsLayer(
         widget: LawnWidgetView,
     ) {
         var activeSpec = original
-        var downRawX = 0f
-        var downRawY = 0f
         var pointerRawX = 0f
         var pointerRawY = 0f
-        var startX = 0f
-        var startY = 0f
+        var touchOffsetX = 0f
+        var touchOffsetY = 0f
         var pageSwitchPending = false
 
         widget.setOnTouchListener { _, event ->
             if (!editing) return@setOnTouchListener false
             when (event.actionMasked) {
                 MotionEvent.ACTION_DOWN -> {
-                    downRawX = event.rawX
-                    downRawY = event.rawY
                     pointerRawX = event.rawX
                     pointerRawY = event.rawY
-                    startX = holder.x
-                    startY = holder.y
+                    val layerLocation = IntArray(2)
+                    launcher.dragLayer.getLocationOnScreen(layerLocation)
+                    touchOffsetX = event.rawX - layerLocation[0] - holder.x
+                    touchOffsetY = event.rawY - layerLocation[1] - holder.y
                     draggingWidgetId = original.id
                     holder.bringToFront()
                     true
@@ -360,13 +358,15 @@ class LawnWidgetsLayer(
                     pointerRawY = event.rawY
                     val page = pageFor(activeSpec.page) ?: return@setOnTouchListener true
                     val pageOrigin = pageOriginInLayer(page)
+                    val layerLocation = IntArray(2)
+                    launcher.dragLayer.getLocationOnScreen(layerLocation)
                     val holderWidth = holder.layoutParams.width
                     val holderHeight = holder.layoutParams.height
                     val maxX = pageOrigin.first + max(0, page.width - holderWidth)
                     val maxY = pageOrigin.second + max(0, page.height - holderHeight)
-                    holder.x = (startX + event.rawX - downRawX)
+                    holder.x = (event.rawX - layerLocation[0] - touchOffsetX)
                         .coerceIn(pageOrigin.first, maxX)
-                    holder.y = (startY + event.rawY - downRawY)
+                    holder.y = (event.rawY - layerLocation[1] - touchOffsetY)
                         .coerceIn(pageOrigin.second, maxY)
 
                     val density = resources.displayMetrics.density
@@ -377,8 +377,6 @@ class LawnWidgetsLayer(
                     holder.tag = activeSpec
 
                     if (!pageSwitchPending) {
-                        val layerLocation = IntArray(2)
-                        launcher.dragLayer.getLocationOnScreen(layerLocation)
                         val edgeSize = dp(28).toFloat()
                         val workspace = launcher.workspace
                         val currentPage = workspace.currentPage
@@ -407,28 +405,23 @@ class LawnWidgetsLayer(
                                         val newScreenId = workspace.getScreenIdForPageIndex(newPageIndex)
                                         val newPage = workspace.getScreenWithId(newScreenId)
                                         if (stillAtEdge && newScreenId >= 0 && newPage != null) {
-                                            val newDensity = resources.displayMetrics.density
-                                            val newX = if (direction > 0) {
-                                                8f
-                                            } else {
-                                                max(
-                                                    0f,
-                                                    (newPage.width - holder.layoutParams.width) /
-                                                        newDensity - activeSpec.widthDp - 8f,
-                                                )
-                                            }
+                                            val newOrigin = pageOriginInLayer(newPage)
+                                            val newMaxX = newOrigin.first +
+                                                max(0, newPage.width - holderWidth)
+                                            val newMaxY = newOrigin.second +
+                                                max(0, newPage.height - holderHeight)
+                                            holder.x = (pointerRawX - currentLayerLocation[0] -
+                                                touchOffsetX).coerceIn(newOrigin.first, newMaxX)
+                                            holder.y = (pointerRawY - currentLayerLocation[1] -
+                                                touchOffsetY).coerceIn(newOrigin.second, newMaxY)
                                             activeSpec = activeSpec.copy(
                                                 page = newScreenId,
-                                                xDp = newX,
+                                                xDp = ((holder.x - newOrigin.first) / density)
+                                                    .coerceAtLeast(0f),
+                                                yDp = ((holder.y - newOrigin.second) / density)
+                                                    .coerceAtLeast(0f),
                                             )
                                             holder.tag = activeSpec
-                                            val newOrigin = pageOriginInLayer(newPage)
-                                            holder.x = newOrigin.first + dp(activeSpec.xDp).toFloat()
-                                            holder.y = newOrigin.second + dp(activeSpec.yDp).toFloat()
-                                            startX = holder.x
-                                            startY = holder.y
-                                            downRawX = pointerRawX
-                                            downRawY = pointerRawY
                                         }
                                     }
                                 }, PAGE_SWITCH_DELAY_MS)
