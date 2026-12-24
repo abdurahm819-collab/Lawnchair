@@ -20,8 +20,6 @@ import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
-import androidx.compose.material3.Slider
-import androidx.compose.material3.Switch
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
@@ -44,8 +42,6 @@ import kotlinx.coroutines.withContext
 
 private const val VIDEO_WALLPAPER_PREFS = "lawnmodded_video_wallpaper"
 private const val SELECTED_VIDEO_URI = "selected_video_uri"
-private const val VIDEO_VOLUME_PERCENT = "video_volume_percent"
-private const val VIDEO_AUDIO_MUTED = "video_audio_muted"
 
 fun NavGraphBuilder.experimentalFeaturesGraph(route: String) {
     preferenceGraph(route, { ExperimentalFeaturesPreferences() })
@@ -66,12 +62,6 @@ private fun VideoWallpaperPreference() {
     }
     var selectedUri by remember {
         mutableStateOf(preferences.getString(SELECTED_VIDEO_URI, null)?.let { Uri.parse(it) })
-    }
-    var volumePercent by remember {
-        mutableStateOf(preferences.getInt(VIDEO_VOLUME_PERCENT, 100).coerceIn(0, 100).toFloat())
-    }
-    var audioMuted by remember {
-        mutableStateOf(preferences.getBoolean(VIDEO_AUDIO_MUTED, true))
     }
     var previewView by remember { mutableStateOf<VideoView?>(null) }
     val scope = rememberCoroutineScope()
@@ -233,44 +223,6 @@ private fun VideoWallpaperPreference() {
                     Text(stringResource(id = R.string.video_wallpaper_choose))
                 }
             }
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-            ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = stringResource(id = R.string.video_wallpaper_audio_mute),
-                        style = MaterialTheme.typography.titleSmall,
-                    )
-                    Text(
-                        text = stringResource(id = R.string.video_wallpaper_audio_mute_summary),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-                Switch(
-                    checked = audioMuted,
-                    onCheckedChange = { muted ->
-                        audioMuted = muted
-                        preferences.edit().putBoolean(VIDEO_AUDIO_MUTED, muted).apply()
-                    },
-                )
-            }
-            Text(
-                text = stringResource(id = R.string.video_wallpaper_audio_volume, volumePercent.toInt()),
-                style = MaterialTheme.typography.titleSmall,
-            )
-            Slider(
-                value = volumePercent,
-                onValueChange = { value ->
-                    volumePercent = value
-                    preferences.edit().putInt(VIDEO_VOLUME_PERCENT, value.toInt()).apply()
-                },
-                valueRange = 0f..100f,
-                steps = 99,
-                enabled = !audioMuted,
-            )
 
             Text(
                 text = stringResource(id = R.string.video_wallpaper_preview_note),
