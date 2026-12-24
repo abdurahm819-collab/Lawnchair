@@ -9,7 +9,11 @@ on:
       - 'lawnchair/src/app/lawnchair/LawnchairLauncher.kt'
       - 'lawnchair/AndroidManifest.xml'
       - 'src/com/android/launcher3/views/OptionsPopupView.java'
+      - 'settings.gradle'
+      - 'build.gradle'
+      - 'gradle/**'
       - '.github/workflows/lawnwidgets-validation.yml'
+  workflow_dispatch:
 
 permissions:
   contents: read
