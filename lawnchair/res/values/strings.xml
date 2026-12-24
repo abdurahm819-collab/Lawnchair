@@ -578,8 +578,4 @@
     <string name="action_unlock">Unlock</string>
     <string name="action_lock">Lock</string>
     <string name="recents_lock_unlock">Lock/Unlock</string>
-    <string name="recents_lock_unlock_description">Prevent selected app from clearing when using "Clear All"</string>
-    <string name="video_wallpaper_audio_mute">Mute video audio</string>
-    <string name="video_wallpaper_audio_mute_summary">Turn off sound while the wallpaper video plays.</string>
-    <string name="video_wallpaper_audio_volume">Video volume: %1$d%%</string>
-</resources>
+    <string name="recents_lock_unlock_description">Prevent selected app from clearing when using "Clear All"</string></resources>
