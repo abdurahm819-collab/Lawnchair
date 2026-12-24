@@ -5,11 +5,9 @@ import android.app.AlertDialog
 import android.content.Intent
 import android.graphics.Color
 import android.graphics.drawable.GradientDrawable
-import android.net.Uri
 import android.view.Gravity
 import android.view.MotionEvent
 import android.view.View
-import android.view.ViewGroup
 import android.view.ViewTreeObserver
 import android.widget.Button
 import android.widget.FrameLayout
@@ -20,7 +18,6 @@ import com.android.launcher3.LauncherState
 import com.android.launcher3.statemanager.StateManager
 import kotlin.math.ceil
 import kotlin.math.max
-import kotlin.math.min
 
 /**
  * LawnModded-owned home-screen widgets.
@@ -140,15 +137,13 @@ class LawnWidgetsLayer(
     }
 
     fun onHostResume() {
-        tiles.values.forEach { holder ->
-            (holder.getChildAt(0) as? LawnWidgetView)?.resumePlayback()
-        }
+        if (visibility != VISIBLE) return
         updateWidgetPositions()
     }
 
     fun onHostPause() {
         tiles.values.forEach { holder ->
-            (holder.getChildAt(0) as? LawnWidgetView)?.pausePlayback()
+            (holder.getChildAt(0) as? LawnWidgetView)?.setPlaybackAllowed(false)
         }
     }
 
@@ -178,7 +173,7 @@ class LawnWidgetsLayer(
         val isHomeSurface = state == LauncherState.NORMAL || state == LauncherState.EDIT_MODE
         visibility = if (isHomeSurface) VISIBLE else GONE
         setEditing(state == LauncherState.EDIT_MODE)
-        if (isHomeSurface) updateWidgetPositions()
+        if (isHomeSurface) updateWidgetPositions() else onHostPause()
     }
 
     private fun setEditing(value: Boolean) {
@@ -417,8 +412,8 @@ class LawnWidgetsLayer(
         val updated = original.copy(
             xDp = ((holder.x - pageOrigin.first) / density).coerceAtLeast(0f),
             yDp = ((holder.y - pageOrigin.second) / density).coerceAtLeast(0f),
-            widthDp = (holder.width / density).coerceAtLeast(64f),
-            heightDp = (holder.height / density).coerceAtLeast(64f),
+            widthDp = (holder.layoutParams.width / density).coerceAtLeast(64f),
+            heightDp = (holder.layoutParams.height / density).coerceAtLeast(64f),
         )
         holder.tag = updated
         store.save(updated)
@@ -434,10 +429,15 @@ class LawnWidgetsLayer(
             val origin = pageOriginInLayer(page)
             holder.x = origin.first + dp(spec.xDp).toFloat()
             holder.y = origin.second + dp(spec.yDp).toFloat()
-            val visibleOnScreen = holder.x + holder.width > 0 &&
-                holder.y + holder.height > 0 &&
+            val holderWidth = holder.layoutParams.width
+            val holderHeight = holder.layoutParams.height
+            val visibleOnScreen = holder.x + holderWidth > 0 &&
+                holder.y + holderHeight > 0 &&
                 holder.x < width && holder.y < height
             holder.visibility = if (visibleOnScreen) VISIBLE else GONE
+            (holder.getChildAt(0) as? LawnWidgetView)?.setPlaybackAllowed(
+                visibleOnScreen && visibility == VISIBLE,
+            )
         }
     }
 
