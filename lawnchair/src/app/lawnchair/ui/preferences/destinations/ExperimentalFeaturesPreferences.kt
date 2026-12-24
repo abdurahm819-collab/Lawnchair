@@ -1,6 +1,5 @@
 package app.lawnchair.ui.preferences.destinations
 
-import android.content.Intent
 import android.net.Uri
 import android.widget.VideoView
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -30,12 +29,6 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.navigation.NavGraphBuilder
-import app.lawnchair.LawnchairLauncher
-import app.lawnchair.preferences.getAdapter
-import app.lawnchair.preferences.preferenceManager
-import app.lawnchair.preferences2.preferenceManager2
-import app.lawnchair.ui.preferences.components.controls.SwitchPreference
-import app.lawnchair.ui.preferences.components.layout.PreferenceGroup
 import app.lawnchair.ui.preferences.components.layout.PreferenceLayout
 import app.lawnchair.ui.preferences.preferenceGraph
 import com.android.launcher3.R
@@ -49,85 +42,8 @@ fun NavGraphBuilder.experimentalFeaturesGraph(route: String) {
 
 @Composable
 fun ExperimentalFeaturesPreferences() {
-    val prefs = preferenceManager()
-    val prefs2 = preferenceManager2()
     PreferenceLayout(label = stringResource(id = R.string.experimental_features_label)) {
-        LawnWidgetsPreference()
         VideoWallpaperPreference()
-
-        PreferenceGroup(heading = stringResource(id = R.string.other_experimental_features)) {
-            SwitchPreference(
-                adapter = prefs2.enableFontSelection.getAdapter(),
-                label = stringResource(id = R.string.font_picker_label),
-                description = stringResource(id = R.string.font_picker_description),
-            )
-            SwitchPreference(
-                adapter = prefs2.enableSmartspaceCalendarSelection.getAdapter(),
-                label = stringResource(id = R.string.smartspace_calendar_label),
-                description = stringResource(id = R.string.smartspace_calendar_description),
-            )
-            SwitchPreference(
-                adapter = prefs.workspaceIncreaseMaxGridSize.getAdapter(),
-                label = stringResource(id = R.string.workspace_increase_max_grid_size_label),
-                description = stringResource(id = R.string.workspace_increase_max_grid_size_description),
-            )
-            SwitchPreference(
-                adapter = prefs2.alwaysReloadIcons.getAdapter(),
-                label = stringResource(id = R.string.always_reload_icons_label),
-                description = stringResource(id = R.string.always_reload_icons_description),
-            )
-            SwitchPreference(
-                adapter = prefs.performWideSearchExperimental.getAdapter(),
-                label = stringResource(id = R.string.perform_wide_search_title),
-                description = stringResource(id = R.string.perform_wide_search_description),
-            )
-            SwitchPreference(
-                adapter = prefs.recentsActionLocked.getAdapter(),
-                label = stringResource(id = R.string.recents_lock_unlock),
-                description = stringResource(id = R.string.recents_lock_unlock_description),
-            )
-        }
-    }
-}
-
-@Composable
-private fun LawnWidgetsPreference() {
-    val context = LocalContext.current
-
-    Card(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 8.dp),
-        shape = RoundedCornerShape(24.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
-    ) {
-        Column(
-            modifier = Modifier.padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            Text(
-                text = "LawnWidgets",
-                style = MaterialTheme.typography.titleLarge,
-            )
-            Text(
-                text = "Create and manage custom photo, video, and app widgets on your home screen.",
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            Button(
-                modifier = Modifier.fillMaxWidth(),
-                onClick = {
-                    LawnchairLauncher.instance?.openLawnWidgets()
-                    context.startActivity(
-                        Intent(Intent.ACTION_MAIN)
-                            .addCategory(Intent.CATEGORY_HOME)
-                            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
-                    )
-                },
-            ) {
-                Text("Open widget editor")
-            }
-        }
     }
 }
 
