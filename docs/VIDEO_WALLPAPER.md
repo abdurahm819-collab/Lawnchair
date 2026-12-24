@@ -2,40 +2,26 @@
 
 ## Goal
 
-Add an optional animated video background to the Lawnchair home screen without using Android's live-wallpaper service. The video is rendered by Lawnchair itself, so it is limited to Lawnchair and does not change the lock screen or other launchers.
+Show a looping, muted video behind the LawnModded home screen while keeping Android's own wallpaper surface visually matched for system UI such as Recents.
 
 ## User-facing behavior
 
-- Choose and manage the video inside the VideoWallpaperEngine companion app.
-- Return to Lawnchair; the launcher discovers the saved video and renders it behind icons and widgets.
-- Muted playback by default; no audio focus or audible playback.
-- Loop continuously while the launcher home screen is visible.
-- Fall back to the regular wallpaper when no video is selected or the engine is unavailable.
+- Choose a local video from Special Features > Video Wallpaper.
+- LawnModded extracts the first available video frame and applies it as the Android home-screen wallpaper.
+- LawnModded continues rendering the selected video behind launcher icons and widgets.
+- When LawnModded is not visible, its video layer pauses and Android can show the static snapshot behind Recents.
+- Changing the selected video refreshes the snapshot. Removing the video stops launcher playback; the last applied system snapshot remains until the user changes the wallpaper.
 
 ## Rendering design
 
-1. Add a launcher-owned background view behind workspace content.
-2. The companion app owns video selection, persisted URI permission, and Media3 playback.
-3. Lawnchair binds to the companion service and passes a launcher-owned Surface over AIDL.
-4. Tie playback to launcher visibility. Pause when the launcher is not visible and release the Surface when the launcher is destroyed.
-5. Keep file access in the companion app through the Storage Access Framework. Do not request broad storage permissions.
-6. Ensure the view does not consume touch events and all launcher content remains above it.
+1. The user selects a video through Android's Storage Access Framework.
+2. LawnModded retains the document URI read permission where supported.
+3. A MediaMetadataRetriever extracts the first available sync frame off the main thread.
+4. WallpaperManager applies that frame to the system home-screen wallpaper only (not the lock screen).
+5. The existing in-process Media3 player renders the moving video behind the launcher UI and pauses when the launcher loses foreground visibility.
 
-## Current alpha implementation
+## Limitations
 
-- Added an AIDL client contract under `lawnchair/aidl`.
-- Added `VideoWallpaperController`, which binds explicitly to VideoWallpaperEngine, retrieves its selected URI, and attaches a launcher-owned `TextureView` Surface.
-- Inserted the TextureView at child index zero in DragLayer.
-- Wired binding and playback to LawnchairLauncher start, resume, pause, stop, and destroy callbacks.
-- The companion app remains the only place where the user selects a video; no additional picker button is added to Lawnchair.
-
-## Alpha limitations
-
-This is an initial integration and has not yet been verified on a physical device. Service reconnection, decode-error reporting, and surface recreation need testing. If the companion app is missing or no video is selected, the normal wallpaper should remain visible.
-
-## Test flow
-
-1. Install VideoWallpaperEngine.
-2. Open it and select a local video.
-3. Set Lawnchair as the home app and return to the home screen.
-4. Confirm the video appears behind icons and widgets, loops silently, and pauses when Lawnchair is no longer visible.
+- Applying the snapshot replaces the previous Android home-screen wallpaper. The lock-screen wallpaper is not changed.
+- Some document providers may not grant persistent access or may not support frame extraction. In that case the video can remain selected, but the snapshot update reports failure.
+- This does not provide custom Recents; it uses Android's own wallpaper surface.
