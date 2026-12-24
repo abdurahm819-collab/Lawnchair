@@ -6,9 +6,11 @@ import android.net.Uri
 import android.view.Surface
 import android.view.TextureView
 import android.view.View
+import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.Player
 import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.trackselection.DefaultTrackSelector
 import com.android.launcher3.InsettableFrameLayout
 import com.android.launcher3.LauncherRootView
 import com.android.launcher3.R
@@ -94,7 +96,14 @@ class VideoWallpaperController(
 
     private fun ensurePlayer(): ExoPlayer {
         player?.let { return it }
-        return ExoPlayer.Builder(context).build().also { exo ->
+        val trackSelector = DefaultTrackSelector(context).apply {
+            // Do not select or decode audio tracks from wallpaper videos.
+            setTrackTypeDisabled(C.TRACK_TYPE_AUDIO, true)
+        }
+        return ExoPlayer.Builder(context)
+            .setTrackSelector(trackSelector)
+            .build()
+            .also { exo ->
             exo.repeatMode = Player.REPEAT_MODE_ONE
             exo.volume = 0f
             exo.playWhenReady = false
