@@ -1,5 +1,6 @@
 package app.lawnchair.ui.preferences.destinations
 
+import android.content.Intent
 import android.net.Uri
 import android.widget.VideoView
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -29,6 +30,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.navigation.NavGraphBuilder
+import app.lawnchair.LawnchairLauncher
 import app.lawnchair.preferences.getAdapter
 import app.lawnchair.preferences.preferenceManager
 import app.lawnchair.preferences2.preferenceManager2
@@ -50,6 +52,7 @@ fun ExperimentalFeaturesPreferences() {
     val prefs = preferenceManager()
     val prefs2 = preferenceManager2()
     PreferenceLayout(label = stringResource(id = R.string.experimental_features_label)) {
+        LawnWidgetsPreference()
         VideoWallpaperPreference()
 
         PreferenceGroup(heading = stringResource(id = R.string.other_experimental_features)) {
@@ -83,6 +86,47 @@ fun ExperimentalFeaturesPreferences() {
                 label = stringResource(id = R.string.recents_lock_unlock),
                 description = stringResource(id = R.string.recents_lock_unlock_description),
             )
+        }
+    }
+}
+
+@Composable
+private fun LawnWidgetsPreference() {
+    val context = LocalContext.current
+
+    Card(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 8.dp),
+        shape = RoundedCornerShape(24.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
+    ) {
+        Column(
+            modifier = Modifier.padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Text(
+                text = "LawnWidgets",
+                style = MaterialTheme.typography.titleLarge,
+            )
+            Text(
+                text = "Create and manage custom photo, video, and app widgets on your home screen.",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Button(
+                modifier = Modifier.fillMaxWidth(),
+                onClick = {
+                    LawnchairLauncher.instance?.openLawnWidgets()
+                    context.startActivity(
+                        Intent(Intent.ACTION_MAIN)
+                            .addCategory(Intent.CATEGORY_HOME)
+                            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+                    )
+                },
+            ) {
+                Text("Open widget editor")
+            }
         }
     }
 }
