@@ -23,6 +23,7 @@ class LawnWidgetView(
 
     private val image = ImageView(context)
     private var video: VideoView? = null
+    private var playbackEnabled = true
 
     init {
         clipToOutline = true
@@ -41,12 +42,14 @@ class LawnWidgetView(
     }
 
     fun pausePlayback() {
+        playbackEnabled = false
         video?.let { if (it.isPlaying) it.pause() }
     }
 
     fun resumePlayback() {
+        playbackEnabled = true
         video?.let { player ->
-            if (visibility == VISIBLE && windowVisibility == VISIBLE) player.start()
+            if (playbackEnabled && visibility == VISIBLE && windowVisibility == VISIBLE) player.start()
         }
     }
 
