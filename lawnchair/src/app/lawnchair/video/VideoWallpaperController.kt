@@ -13,7 +13,6 @@ import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.trackselection.DefaultTrackSelector
 import com.android.launcher3.InsettableFrameLayout
 import com.android.launcher3.LauncherRootView
-import com.android.launcher3.R
 
 /**
  * Owns the in-process video wallpaper renderer.
@@ -98,26 +97,28 @@ class VideoWallpaperController(
         player?.let { return it }
         val trackSelector = DefaultTrackSelector(context).apply {
             // Do not select or decode audio tracks from wallpaper videos.
-            setTrackTypeDisabled(C.TRACK_TYPE_AUDIO, true)
+            parameters = buildUponParameters()
+                .setTrackTypeDisabled(C.TRACK_TYPE_AUDIO, true)
+                .build()
         }
         return ExoPlayer.Builder(context)
             .setTrackSelector(trackSelector)
             .build()
             .also { exo ->
-            exo.repeatMode = Player.REPEAT_MODE_ONE
-            exo.volume = 0f
-            exo.playWhenReady = false
-            exo.addListener(object : Player.Listener {
-                override fun onPlayerError(error: androidx.media3.common.PlaybackException) {
-                    if (selectedUri != null) {
-                        exo.prepare()
-                        updatePlayback()
+                exo.repeatMode = Player.REPEAT_MODE_ONE
+                exo.volume = 0f
+                exo.playWhenReady = false
+                exo.addListener(object : Player.Listener {
+                    override fun onPlayerError(error: androidx.media3.common.PlaybackException) {
+                        if (selectedUri != null) {
+                            exo.prepare()
+                            updatePlayback()
+                        }
                     }
-                }
-            })
-            player = exo
-            surface?.takeIf { it.isValid }?.let(exo::setVideoSurface)
-        }
+                })
+                player = exo
+                surface?.takeIf { it.isValid }?.let(exo::setVideoSurface)
+            }
     }
 
     private fun ensureTextureView() {
