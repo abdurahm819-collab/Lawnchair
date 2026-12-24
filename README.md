@@ -22,9 +22,9 @@ This project is independently maintained and is not an official Lawnchair releas
 
 ## What's different?
 
-- **Special Features** — a dedicated section in the main settings screen for additional and experimental options.
+- **Special Features** — a focused settings page for choosing and previewing video wallpaper.
 - **Custom development** — a place to test launcher modifications without changing the upstream Lawnchair project.
-- **Video wallpaper integration** — in development; the goal is to make video wallpaper playback a built-in Lawnchair feature, without a separate companion app or root access.
+- **Video wallpaper** — built into the launcher using in-process playback, with no separate companion app or root access.
 
 Features listed as in development are not necessarily available in a released APK.
 
