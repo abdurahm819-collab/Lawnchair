@@ -461,7 +461,8 @@ class LawnWidgetsLayer(
                     true
                 }
                 MotionEvent.ACTION_MOVE -> {
-                    val page = pageFor(original.page) ?: return@setOnTouchListener true
+                    val currentSpec = holder.tag as? LawnWidgetSpec ?: original
+                    val page = pageFor(currentSpec.page) ?: return@setOnTouchListener true
                     val pageOrigin = pageOriginInLayer(page)
                     val density = resources.displayMetrics.density
                     val localLeft = holder.x - pageOrigin.first
@@ -478,7 +479,8 @@ class LawnWidgetsLayer(
                     true
                 }
                 MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
-                    persistGeometry(original, holder)
+                    val currentSpec = holder.tag as? LawnWidgetSpec ?: original
+                    persistGeometry(currentSpec, holder)
                     true
                 }
                 else -> true
