@@ -1,7 +1,6 @@
 package app.lawnchair.widgets
 
 import android.content.Context
-import android.net.Uri
 import org.json.JSONArray
 import org.json.JSONObject
 import java.util.UUID
@@ -17,6 +16,7 @@ data class LawnWidgetSpec(
     val yDp: Float = 120f,
     val widthDp: Float = 112f,
     val heightDp: Float = 112f,
+    /** Stable Workspace screen ID, not the currently displayed page index. */
     val page: Int = 0,
     val mediaUri: String? = null,
     val packageName: String? = null,
@@ -40,11 +40,11 @@ data class LawnWidgetSpec(
             LawnWidgetSpec(
                 id = value.getString("id"),
                 type = Type.valueOf(value.getString("type")),
-                xDp = value.optDouble("xDp", 16.0).toFloat(),
-                yDp = value.optDouble("yDp", 120.0).toFloat(),
-                widthDp = value.optDouble("widthDp", 112.0).toFloat(),
-                heightDp = value.optDouble("heightDp", 112.0).toFloat(),
-                page = value.optInt("page", 0),
+                xDp = value.optDouble("xDp", 16.0).toFloat().coerceIn(0f, 10000f),
+                yDp = value.optDouble("yDp", 120.0).toFloat().coerceIn(0f, 10000f),
+                widthDp = value.optDouble("widthDp", 112.0).toFloat().coerceIn(64f, 2000f),
+                heightDp = value.optDouble("heightDp", 112.0).toFloat().coerceIn(64f, 2000f),
+                page = value.optInt("page", 0).coerceAtLeast(0),
                 mediaUri = value.optString("mediaUri").takeIf { it.isNotBlank() && it != "null" },
                 packageName = value.optString("packageName").takeIf { it.isNotBlank() && it != "null" },
             )
