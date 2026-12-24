@@ -428,9 +428,39 @@ class LawnWidgetsLayer(
             if (id == draggingWidgetId) return@forEach
             val spec = holder.tag as? LawnWidgetSpec ?: return@forEach
             val page = pageFor(spec.page) ?: return@forEach
+            if (page.width <= 0 || page.height <= 0) return@forEach
             val origin = pageOriginInLayer(page)
-            holder.x = origin.first + dp(spec.xDp).toFloat()
-            holder.y = origin.second + dp(spec.yDp).toFloat()
+            val params = holder.layoutParams
+            val maxWidth = max(dp(64), page.width)
+            val maxHeight = max(dp(64), page.height)
+            val nextWidth = params.width.coerceAtMost(maxWidth)
+            val nextHeight = params.height.coerceAtMost(maxHeight)
+            if (params.width != nextWidth || params.height != nextHeight) {
+                params.width = nextWidth
+                params.height = nextHeight
+                holder.layoutParams = params
+            }
+
+            val density = resources.displayMetrics.density
+            val maxX = max(0, page.width - nextWidth) / density
+            val maxY = max(0, page.height - nextHeight) / density
+            val nextX = spec.xDp.coerceAtMost(maxX)
+            val nextY = spec.yDp.coerceAtMost(maxY)
+            if (nextX != spec.xDp || nextY != spec.yDp ||
+                nextWidth != dp(spec.widthDp) || nextHeight != dp(spec.heightDp)
+            ) {
+                val adjusted = spec.copy(
+                    xDp = nextX,
+                    yDp = nextY,
+                    widthDp = nextWidth / density,
+                    heightDp = nextHeight / density,
+                )
+                holder.tag = adjusted
+                store.save(adjusted)
+                (holder.getChildAt(0) as? LawnWidgetView)?.updateSpec(adjusted)
+            }
+            holder.x = origin.first + dp(nextX).toFloat()
+            holder.y = origin.second + dp(nextY).toFloat()
             val holderWidth = holder.layoutParams.width
             val holderHeight = holder.layoutParams.height
             val visibleOnScreen = holder.x + holderWidth > 0 &&
