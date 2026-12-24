@@ -35,9 +35,13 @@ class VideoWallpaperController(
     private var started = false
     private var resumed = false
     private var selectedUri: String? = null
+    private val volumeListener = android.content.SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
+        if (key == VIDEO_VOLUME_PERCENT || key == VIDEO_AUDIO_MUTED) applyVolume()
+    }
 
     fun onStart() {
         started = true
+        preferences.registerOnSharedPreferenceChangeListener(volumeListener)
         refreshSelection()
         updatePlayback()
     }
@@ -55,6 +59,7 @@ class VideoWallpaperController(
 
     fun onStop() {
         started = false
+        preferences.unregisterOnSharedPreferenceChangeListener(volumeListener)
         updatePlayback()
     }
 
@@ -87,7 +92,7 @@ class VideoWallpaperController(
         val exo = ensurePlayer()
         exo.setMediaItem(MediaItem.fromUri(Uri.parse(uri)))
         exo.repeatMode = Player.REPEAT_MODE_ONE
-        exo.volume = 0f
+        applyVolume(exo)
         exo.prepare()
         updatePlayback()
     }
@@ -96,7 +101,7 @@ class VideoWallpaperController(
         player?.let { return it }
         return ExoPlayer.Builder(context).build().also { exo ->
             exo.repeatMode = Player.REPEAT_MODE_ONE
-            exo.volume = 0f
+            applyVolume(exo)
             exo.playWhenReady = false
             exo.addListener(object : Player.Listener {
                 override fun onPlayerError(error: androidx.media3.common.PlaybackException) {
@@ -109,6 +114,13 @@ class VideoWallpaperController(
             player = exo
             surface?.takeIf { it.isValid }?.let(exo::setVideoSurface)
         }
+    }
+
+    private fun applyVolume(exoPlayer: ExoPlayer? = player) {
+        val target = exoPlayer ?: return
+        val muted = preferences.getBoolean(VIDEO_AUDIO_MUTED, true)
+        val volumePercent = preferences.getInt(VIDEO_VOLUME_PERCENT, 100).coerceIn(0, 100)
+        target.volume = if (muted) 0f else volumePercent / 100f
     }
 
     private fun ensureTextureView() {
@@ -176,5 +188,7 @@ class VideoWallpaperController(
     companion object {
         private const val VIDEO_WALLPAPER_PREFS = "lawnmodded_video_wallpaper"
         private const val SELECTED_VIDEO_URI = "selected_video_uri"
+        private const val VIDEO_VOLUME_PERCENT = "video_volume_percent"
+        private const val VIDEO_AUDIO_MUTED = "video_audio_muted"
     }
 }
