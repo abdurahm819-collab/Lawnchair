@@ -332,10 +332,14 @@ class LawnWidgetsLayer(
         holder: FrameLayout,
         widget: LawnWidgetView,
     ) {
+        var activeSpec = original
         var downRawX = 0f
         var downRawY = 0f
+        var pointerRawX = 0f
+        var pointerRawY = 0f
         var startX = 0f
         var startY = 0f
+        var pageSwitchPending = false
 
         widget.setOnTouchListener { _, event ->
             if (!editing) return@setOnTouchListener false
@@ -343,6 +347,8 @@ class LawnWidgetsLayer(
                 MotionEvent.ACTION_DOWN -> {
                     downRawX = event.rawX
                     downRawY = event.rawY
+                    pointerRawX = event.rawX
+                    pointerRawY = event.rawY
                     startX = holder.x
                     startY = holder.y
                     draggingWidgetId = original.id
@@ -350,19 +356,90 @@ class LawnWidgetsLayer(
                     true
                 }
                 MotionEvent.ACTION_MOVE -> {
-                    val page = pageFor(original.page) ?: return@setOnTouchListener true
+                    pointerRawX = event.rawX
+                    pointerRawY = event.rawY
+                    val page = pageFor(activeSpec.page) ?: return@setOnTouchListener true
                     val pageOrigin = pageOriginInLayer(page)
-                    val maxX = pageOrigin.first + max(0, page.width - holder.width)
-                    val maxY = pageOrigin.second + max(0, page.height - holder.height)
+                    val holderWidth = holder.layoutParams.width
+                    val holderHeight = holder.layoutParams.height
+                    val maxX = pageOrigin.first + max(0, page.width - holderWidth)
+                    val maxY = pageOrigin.second + max(0, page.height - holderHeight)
                     holder.x = (startX + event.rawX - downRawX)
                         .coerceIn(pageOrigin.first, maxX)
                     holder.y = (startY + event.rawY - downRawY)
                         .coerceIn(pageOrigin.second, maxY)
+
+                    val density = resources.displayMetrics.density
+                    activeSpec = activeSpec.copy(
+                        xDp = ((holder.x - pageOrigin.first) / density).coerceAtLeast(0f),
+                        yDp = ((holder.y - pageOrigin.second) / density).coerceAtLeast(0f),
+                    )
+                    holder.tag = activeSpec
+
+                    if (!pageSwitchPending) {
+                        val layerLocation = IntArray(2)
+                        launcher.dragLayer.getLocationOnScreen(layerLocation)
+                        val edgeSize = dp(28).toFloat()
+                        val workspace = launcher.workspace
+                        val currentPage = workspace.currentPage
+                        val direction = when {
+                            event.rawX <= layerLocation[0] + edgeSize && currentPage > 0 -> -1
+                            event.rawX >= layerLocation[0] + width - edgeSize &&
+                                currentPage < workspace.pageCount - 1 -> 1
+                            else -> 0
+                        }
+                        if (direction != 0) {
+                            val targetPage = currentPage + direction
+                            if (workspace.snapToPage(targetPage)) {
+                                pageSwitchPending = true
+                                launcher.dragLayer.postDelayed({
+                                    pageSwitchPending = false
+                                    if (draggingWidgetId == original.id) {
+                                        val currentLayerLocation = IntArray(2)
+                                        launcher.dragLayer.getLocationOnScreen(currentLayerLocation)
+                                        val stillAtEdge = if (direction > 0) {
+                                            pointerRawX >= currentLayerLocation[0] +
+                                                width - edgeSize
+                                        } else {
+                                            pointerRawX <= currentLayerLocation[0] + edgeSize
+                                        }
+                                        val newPageIndex = workspace.currentPage
+                                        val newScreenId = workspace.getScreenIdForPageIndex(newPageIndex)
+                                        val newPage = workspace.getScreenWithId(newScreenId)
+                                        if (stillAtEdge && newScreenId >= 0 && newPage != null) {
+                                            val newDensity = resources.displayMetrics.density
+                                            val newX = if (direction > 0) {
+                                                8f
+                                            } else {
+                                                max(
+                                                    0f,
+                                                    (newPage.width - holder.layoutParams.width) /
+                                                        newDensity - activeSpec.widthDp - 8f,
+                                                )
+                                            }
+                                            activeSpec = activeSpec.copy(
+                                                page = newScreenId,
+                                                xDp = newX,
+                                            )
+                                            holder.tag = activeSpec
+                                            val newOrigin = pageOriginInLayer(newPage)
+                                            holder.x = newOrigin.first + dp(activeSpec.xDp).toFloat()
+                                            holder.y = newOrigin.second + dp(activeSpec.yDp).toFloat()
+                                            startX = holder.x
+                                            startY = holder.y
+                                            downRawX = pointerRawX
+                                            downRawY = pointerRawY
+                                        }
+                                    }
+                                }, PAGE_SWITCH_DELAY_MS)
+                            }
+                        }
+                    }
                     true
                 }
                 MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
                     draggingWidgetId = null
-                    persistGeometry(original, holder)
+                    persistGeometry(activeSpec, holder)
                     true
                 }
                 else -> true
@@ -434,7 +511,6 @@ class LawnWidgetsLayer(
     private fun updateWidgetPositions() {
         if (!isAttachedToWindow || width == 0 || height == 0) return
         tiles.forEach { (id, holder) ->
-            if (id == draggingWidgetId) return@forEach
             val spec = holder.tag as? LawnWidgetSpec ?: return@forEach
             val page = pageFor(spec.page) ?: return@forEach
             if (page.width <= 0 || page.height <= 0) return@forEach
@@ -567,5 +643,6 @@ class LawnWidgetsLayer(
 
     companion object {
         const val REQUEST_MEDIA = 0x4C57
+        private const val PAGE_SWITCH_DELAY_MS = 450L
     }
 }
