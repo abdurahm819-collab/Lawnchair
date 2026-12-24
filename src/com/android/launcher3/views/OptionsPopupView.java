@@ -65,7 +65,6 @@ import java.util.ArrayList;
 import java.util.List;
 
 import app.lawnchair.preferences2.PreferenceManager2;
-import app.lawnchair.LawnchairLauncher;
 
 /**
  * Popup shown on long pressing an empty space in launcher
@@ -261,11 +260,7 @@ public class OptionsPopupView<T extends Context & ActivityContext> extends Arrow
 
     private static boolean onWidgetsClicked(View view) {
         Launcher launcher = Launcher.getLauncher(view.getContext());
-        if (launcher instanceof LawnchairLauncher) {
-            ((LawnchairLauncher) launcher).openLawnWidgets();
-            return true;
-        }
-        return false;
+        return openWidgets(launcher) != null;
     }
 
     /** Returns WidgetsFullSheet that was opened, or null if nothing was opened. */
