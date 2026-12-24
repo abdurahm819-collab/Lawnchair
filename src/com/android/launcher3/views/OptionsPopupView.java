@@ -65,6 +65,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 import app.lawnchair.preferences2.PreferenceManager2;
+import app.lawnchair.LawnchairLauncher;
 
 /**
  * Popup shown on long pressing an empty space in launcher
@@ -230,7 +231,7 @@ public class OptionsPopupView<T extends Context & ActivityContext> extends Arrow
                 R.drawable.ic_palette,
                 IGNORE,
                 OptionsPopupView::startWallpaperPicker));
-        if (!lockHomeScreen && !WidgetsModel.GO_DISABLE_WIDGETS) {
+        if (!lockHomeScreen) {
             options.add(new OptionItem(launcher,
                     R.string.widget_button_text,
                     R.drawable.ic_widget,
@@ -259,7 +260,12 @@ public class OptionsPopupView<T extends Context & ActivityContext> extends Arrow
     }
 
     private static boolean onWidgetsClicked(View view) {
-        return openWidgets(Launcher.getLauncher(view.getContext())) != null;
+        Launcher launcher = Launcher.getLauncher(view.getContext());
+        if (launcher instanceof LawnchairLauncher) {
+            ((LawnchairLauncher) launcher).openLawnWidgets();
+            return true;
+        }
+        return false;
     }
 
     /** Returns WidgetsFullSheet that was opened, or null if nothing was opened. */
